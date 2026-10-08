@@ -7,12 +7,12 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-app.get("/api/hello", (req, res) => {
-  res.json({ message: "Hello from Express" });
+app.get("/about", (req, res) => {
+  res.send("<h1>Welcome to the About page</h1>");
 });
 
 app.get('/', (req,res) => {
-    res.json({ message: 'Hello' })
+    res.send("<h1>Welcome to the Home page</h1>");
 })
 
 const PORT = 5000;
