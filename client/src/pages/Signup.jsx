@@ -1,4 +1,5 @@
-// TODO: hook up to the auth endpoint
+
+// this needs connecting to the auth backend endpoint when backend is done:
 function Signup() {
   return (
     <section className="form-page">

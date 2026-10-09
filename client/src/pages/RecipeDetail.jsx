@@ -1,7 +1,8 @@
 import { useParams } from 'react-router-dom'
 import recipes from '../data/recipes.js'
 
-// TODO: fetch recipe from the API instead of placeholder data
+// this needs doing: fetch recipe from the API instead of placeholder data:
+// when the backend is done
 function RecipeDetail() {
   const { id } = useParams()
   const recipe = recipes.find((r) => r.id === Number(id))

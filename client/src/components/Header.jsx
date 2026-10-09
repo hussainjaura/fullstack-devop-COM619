@@ -5,6 +5,7 @@ function Header() {
     <header className="site-header">
       <div className="container header-inner">
         <Link to="/" className="logo">Solent Spoon</Link>
+        {/* linking all the links: */}
         <nav>
           <NavLink to="/">Recipes</NavLink>
           <NavLink to="/profile">Profile</NavLink>

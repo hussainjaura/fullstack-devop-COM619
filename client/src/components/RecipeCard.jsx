@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 
 function RecipeCard({ recipe }) {
+  // recipe card that used props to display id title etc:
   return (
     <Link to={`/recipes/${recipe.id}`} className="recipe-card">
       <div className="recipe-image">{recipe.title.charAt(0)}</div>

@@ -1,3 +1,5 @@
+// basic profile page:
+// Id probably add some more info soon:
 function Profile() {
   return (
     <section>
