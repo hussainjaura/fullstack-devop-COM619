@@ -1,0 +1,229 @@
+/**
+ * @module unit-tests
+ * Exercises pure backend helpers with Node's test runner; no running API or PostgreSQL is needed.
+ * Assertion failures fail the test run; the origin test temporarily changes and restores APP_URL.
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { credentials, listParams, recipeId, recipeInput, uuid } from "../src/lib/validation";
+import { hashPassword, tokenHash, verifyPassword } from "../src/lib/password";
+import { assertSameOrigin, endpoint, MAX_BODY_BYTES, readJson } from "../src/lib/http";
+import { ApiError } from "../src/lib/errors";
+import { csvRecords, mapRecipeRow, parseRVector } from "../src/lib/recipe-import";
+import { Readable } from "node:stream";
+
+// Whitespace and duplicate tag casing intentionally exercise normalization rather than ideal input only.
+const recipe = {
+  title: " Tomato pasta ", ingredients: [{ name: "Tomato", quantity: "2", unit: "" }],
+  instructions: ["Chop tomatoes.", "Cook and serve."], prepMinutes: 5, cookMinutes: 15,
+  servings: 2, difficulty: "easy", tags: ["Vegetarian", "vegetarian"]
+};
+
+test("dataset CSV reader preserves quoted commas, doubled quotes, and embedded newlines", async () => {
+  const records = [];
+  for await (const row of csvRecords(Readable.from(['Name,Text\r\n"Berry, blue","line one\nline ""two"""\r\n'])) ) records.push(row);
+  assert.deepEqual(records, [["Name", "Text"], ["Berry, blue", 'line one\nline "two"']]);
+});
+
+test("dataset R vectors and source rows normalize while retaining the original fields", () => {
+  assert.deepEqual(parseRVector('c("2", NA, "a\\nstep")'), ["2", null, "a\nstep"]);
+  const row = mapRecipeRow(
+    ["RecipeId", "Name", "AuthorId", "AuthorName", "PrepTime", "CookTime", "RecipeServings", "RecipeIngredientParts", "RecipeIngredientQuantities", "RecipeInstructions", "Keywords", "Images", "Calories"],
+    ["38", " Berry dessert ", "14", "Dancer", "PT45M", "PT24H", "4", 'c("berries", "sugar")', 'c("2 cups", NA)', 'c("Mix berries", "Freeze")', 'c("Easy", "Dessert")', 'c("https://example.com/a.jpg")', "120"]
+  );
+  assert.equal(row?.sourceId, "38");
+  assert.equal(row?.title, "Berry dessert");
+  assert.equal(row?.ingredients[1].quantity, "to taste");
+  assert.equal(row?.prepMinutes, 45);
+  assert.equal(row?.cookMinutes, 1440);
+  assert.equal(row?.sourceData.Calories, "120");
+  assert.equal(row?.sourceAuthorName, "Dancer");
+});
+
+/** Verifies account identifiers normalize without changing password meaning; returns void or throws an assertion. */
+test("registration normalizes email, preserves password, and rejects weak/unknown fields", () => {
+  const value = credentials({ name: " Ada ", email: " ADA@example.com ", password: " passphrase 123 " }, true);
+  assert.equal(value.email, "ada@example.com");
+  assert.equal(value.name, "Ada");
+  assert.equal(value.password, " passphrase 123 ");
+  assert.equal(credentials({ username: " Amira ", email: "amira@example.com", password: "long-enough-passphrase" }, true).name, "Amira");
+  assert.throws(() => credentials({ name: "Ada", username: "Other", email: "ada@example.com", password: "long-enough-passphrase" }, true), ApiError);
+  assert.throws(() => credentials({ name: "Ada", email: "a@example.com", password: "short" }, true), ApiError);
+  assert.throws(() => credentials({ email: "bad", password: "abc" }), ApiError);
+  assert.throws(() => credentials({ email: "a@example.com", password: "abc", role: "admin" }), ApiError);
+});
+
+test("credential validation covers missing fields, types, and length boundaries", () => {
+  for (const value of [null, [], {}, { email: "a@b.com" }, { email: "a@b.com", password: 1 },
+    { email: "a@b.com", password: "x", extra: true }, { email: "x".repeat(255) + "@example.com", password: "x" }]) {
+    assert.throws(() => credentials(value), ApiError);
+  }
+  assert.throws(() => credentials({ name: "", email: "a@example.com", password: "x".repeat(12) }, true), ApiError);
+  assert.throws(() => credentials({ name: "n".repeat(81), email: "a@example.com", password: "x".repeat(12) }, true), ApiError);
+  assert.throws(() => credentials({ name: "Ada", email: "a@example.com", password: "x".repeat(129) }, true), ApiError);
+  assert.equal(credentials({ name: "n".repeat(80), email: "a@example.com", password: "x".repeat(128) }, true).name?.length, 80);
+});
+
+/** Verifies creation defaults and tag deduplication; returns void or throws an assertion. */
+test("recipe validation applies defaults and normalizes tags", () => {
+  const result = recipeInput(recipe);
+  assert.equal(result.title, "Tomato pasta");
+  assert.deepEqual(result.tags, ["vegetarian"]);
+  assert.equal(result.description, "");
+  assert.equal(result.imageUrl, null);
+});
+
+test("recipe creation requires core fields and accepts documented boundaries", () => {
+  const base = { title: "x", ingredients: [{ name: "x", quantity: "x" }], instructions: ["x"], prepMinutes: 0, cookMinutes: 10080, servings: 100, difficulty: "hard" };
+  assert.equal(recipeInput(base).servings, 100);
+  assert.equal(recipeInput({ ...base, title: "t".repeat(160), description: "d".repeat(2000) }).title.length, 160);
+  for (const key of ["title", "ingredients", "instructions", "prepMinutes", "cookMinutes", "servings", "difficulty"] as const) {
+    const incomplete = { ...base };
+    delete (incomplete as Record<string, unknown>)[key];
+    assert.throws(() => recipeInput(incomplete), ApiError, `missing ${key}`);
+  }
+  assert.throws(() => recipeInput({ ...base, title: "t".repeat(161) }), ApiError);
+  assert.throws(() => recipeInput({ ...base, description: "d".repeat(2001) }), ApiError);
+  assert.throws(() => recipeInput({ ...base, ingredients: Array(101).fill({ name: "x", quantity: "x" }) }), ApiError);
+  assert.throws(() => recipeInput({ ...base, instructions: Array(101).fill("x") }), ApiError);
+  assert.throws(() => recipeInput({ ...base, tags: Array(11).fill("x") }), ApiError);
+  assert.equal(recipeInput({ ...base, tags: ["a".repeat(40)] }).tags[0]?.length, 40);
+});
+
+/** Guards against PATCH clearing absent fields or transferring ownership; returns void or throws an assertion. */
+test("partial updates preserve absent fields and reject ownership changes", () => {
+  assert.deepEqual(recipeInput({ title: "New title" }, true), { title: "New title" });
+  assert.deepEqual(recipeInput({ imageUrl: null }, true), { imageUrl: null });
+  for (const invalid of [{}, { authorId: "someone" }, { servings: 1.5 }, { cookMinutes: -1 }, { ingredients: [] }, { instructions: [""] }, { tags: null }, { description: null }]) {
+    assert.throws(() => recipeInput(invalid, true), ApiError);
+  }
+});
+
+/** Covers nested invalid values and disallowed image schemes; returns void or throws an assertion. */
+test("recipe validation rejects invalid types and unsafe image URLs", () => {
+  for (const invalid of [null, [], { ...recipe, servings: "2" }, { ...recipe, difficulty: "expert" }, { ...recipe, ingredients: [{ name: "Salt", quantity: 2 }] }]) {
+    assert.throws(() => recipeInput(invalid), ApiError);
+  }
+  for (const imageUrl of ["javascript:alert(1)", "http://example.com/a.png", "https://user:password@example.com/a.png", "/relative.png"]) {
+    assert.throws(() => recipeInput({ imageUrl }, true), ApiError);
+  }
+  assert.equal(recipeInput({ imageUrl: "https://example.com/a.png" }, true).imageUrl, "https://example.com/a.png");
+});
+
+/** Checks ambiguous query forms and pagination bounds; returns void or throws an assertion. */
+test("pagination and filters are bounded and reject repeated parameters", () => {
+  assert.equal(listParams("http://localhost/api/recipes").limit, 20);
+  assert.equal(listParams("http://localhost/api/recipes?tag=VEGAN&maxTime=0").tag, "vegan");
+  assert.equal(listParams("http://localhost/api/recipes?maxTime=0").maxTime, 0);
+  for (const query of ["page=0", "limit=101", "page=1e3", "limit=", "page=1&page=2", "sort=title", "difficulty=expert", "q=", "authorId=wrong"]) {
+    assert.throws(() => listParams(`http://localhost/api/recipes?${query}`), ApiError);
+  }
+  assert.throws(() => uuid("1 OR 1=1"), ApiError);
+});
+
+test("query parsing accepts upper bounds and rejects out-of-range filters", () => {
+  assert.equal(listParams("http://localhost/?page=100000&limit=100&maxTime=20160&q=" + "q".repeat(200)).page, 100000);
+  assert.equal(listParams("http://localhost/?tag=" + "t".repeat(40)).tag?.length, 40);
+  for (const query of ["page=100001", "limit=0", "maxTime=20161", "q=" + "q".repeat(201), "tag=" + "t".repeat(41)]) {
+    assert.throws(() => listParams(`http://localhost/?${query}`), ApiError);
+  }
+});
+
+/** Accepts numeric client IDs and legacy UUIDs while rejecting malformed or out-of-range identifiers. */
+test("recipe route IDs accept numeric client IDs and UUIDs", () => {
+  assert.equal(recipeId("42"), "42");
+  assert.equal(recipeId("123e4567-e89b-12d3-a456-426614174000"), "123e4567-e89b-12d3-a456-426614174000");
+  for (const id of ["0", "-1", "9223372036854775808", "1 OR 1=1"]) assert.throws(() => recipeId(id), ApiError);
+});
+
+/** Uses real crypto to check salt uniqueness and verification; resolves without a value or rejects on failure. */
+test("passwords use unique salts and reject incorrect passwords", async () => {
+  const first = await hashPassword("correct horse battery staple");
+  const second = await hashPassword("correct horse battery staple");
+  assert.notEqual(first, second);
+  assert.equal(await verifyPassword("correct horse battery staple", first), true);
+  assert.equal(await verifyPassword("incorrect", first), false);
+  assert.equal(await verifyPassword("anything", "corrupt"), false);
+  assert.match(tokenHash("session-token"), /^[a-f0-9]{64}$/);
+  assert.notEqual(tokenHash("session-token"), "session-token");
+});
+
+/** Exercises body consumption and byte limits without HTTP I/O; resolves without a value or rejects on failure. */
+test("JSON parser rejects malformed, oversized and non-JSON bodies", async () => {
+  /**
+   * Creates a fresh body stream for each parser assertion because requests cannot be consumed twice.
+   * @param body - Raw payload, including intentionally invalid JSON.
+   * @param contentType - Media type to exercise.
+   * @returns A new in-memory Request; sends no network traffic.
+   */
+  const request = (body: string, contentType = "application/json") => new Request("http://localhost", { method: "POST", body, headers: { "Content-Type": contentType } });
+  assert.deepEqual(await readJson(request('{"ok":true}')), { ok: true });
+  await assert.rejects(readJson(request("{")), (error: ApiError) => error.status === 400);
+  await assert.rejects(readJson(request("{}", "text/plain")), (error: ApiError) => error.status === 415);
+  await assert.rejects(readJson(request("x".repeat(MAX_BODY_BYTES + 1))), (error: ApiError) => error.status === 413);
+});
+
+test("JSON parser accepts a valid body exactly at the byte limit", async () => {
+  const body = `"${"x".repeat(MAX_BODY_BYTES - 2)}"`;
+  assert.equal(new TextEncoder().encode(body).byteLength, MAX_BODY_BYTES);
+  const response = await readJson(new Request("http://localhost", { method: "POST", body, headers: { "Content-Type": "application/json" } }));
+  assert.equal((response as string).length, MAX_BODY_BYTES - 2);
+});
+
+/** Tests origin checks with a temporary APP_URL; restores the environment and returns void or throws. */
+test("cookie mutations reject foreign origins", () => {
+  const old = process.env.APP_URL;
+  process.env.APP_URL = "http://localhost:3000";
+  try {
+    assert.doesNotThrow(() => assertSameOrigin(new Request("http://localhost:3000", { method: "POST", headers: { Origin: "http://localhost:3000" } })));
+    assert.throws(() => assertSameOrigin(new Request("http://localhost:3000", { method: "POST", headers: { Origin: "https://attacker.example" } })), ApiError);
+    assert.throws(() => assertSameOrigin(new Request("http://localhost:3000", { method: "POST", headers: { "Sec-Fetch-Site": "cross-site" } })), ApiError);
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+      assert.throws(() => assertSameOrigin(new Request("http://localhost:3000", { method, headers: { Origin: "https://attacker.example" } })), ApiError, method);
+      assert.throws(() => assertSameOrigin(new Request("http://localhost:3000", { method })), ApiError, `${method} without Origin`);
+    }
+  } finally {
+    if (old === undefined) delete process.env.APP_URL; else process.env.APP_URL = old;
+  }
+});
+
+test("validation rejects prototype-pollution keys and deeply nested unknown fields", () => {
+  for (const body of [
+    JSON.parse('{"__proto__":{"isAdmin":true},"name":"Ada","email":"ada@example.com","password":"long-enough-passphrase"}'),
+    JSON.parse('{"constructor":{"prototype":{"isAdmin":true}},"name":"Ada","email":"ada@example.com","password":"long-enough-passphrase"}')
+  ]) assert.throws(() => credentials(body, true), ApiError);
+  const nested = JSON.parse(`{"email":"deep@example.com","password":"x","extra":${"[".repeat(300)}0${"]".repeat(300)}}`);
+  assert.throws(() => credentials(nested), ApiError);
+});
+
+test("endpoint adds request and no-store headers to successful responses", async () => {
+  const handler = endpoint(async () => Response.json({ ok: true }));
+  const response = await handler(new Request("http://localhost"), undefined);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  assert.match(response.headers.get("X-Request-Id") ?? "", /^[0-9a-f-]{36}$/i);
+});
+
+/** Checks the shared error contract without a server; resolves without a value or rejects on assertion failure. */
+test("API error responses contain status, code and request ID", async () => {
+  /** Deliberately throws a client-safe rate-limit error; the wrapper must convert it into a 429 response. */
+  const handler = endpoint(async () => { throw new ApiError(429, "RATE_LIMITED", "Try later.", { "Retry-After": "60" }); });
+  const response = await handler(new Request("http://localhost"), undefined);
+  assert.equal(response.status, 429);
+  assert.equal(response.headers.get("Retry-After"), "60");
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  const body = await response.json();
+  assert.equal(body.error.code, "RATE_LIMITED");
+  assert.equal(body.error.requestId, response.headers.get("X-Request-Id"));
+});
+
+test("unexpected endpoint errors become generic 500 responses without internals", async () => {
+  const handler = endpoint(async () => { throw new Error("private SQL password and stack detail"); });
+  const response = await handler(new Request("http://localhost"), undefined);
+  const body = await response.text();
+  assert.equal(response.status, 500);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  assert.match(body, /INTERNAL_ERROR/);
+  assert.match(body, /An unexpected error occurred\./);
+  assert.doesNotMatch(body, /private SQL password|stack detail|at .*\.test\.js/);
+});

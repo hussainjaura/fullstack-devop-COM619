@@ -1,0 +1,12 @@
+node_modules/
+.env*
+!.env.example
+.next/
+.test-dist/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+*.log
+tmp/
+output/
