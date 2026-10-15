@@ -1,15 +1,37 @@
+import { useState } from 'react'
 import RecipeCard from '../components/RecipeCard.jsx'
 import recipes from '../data/recipes.js'
 
 function Home() {
+  // search box filters the recipes by title as you type:
+  // this can become a search query to the API once the backend is done:
+  const [search, setSearch] = useState('')
+
+  const filteredRecipes = recipes.filter((recipe) =>
+    recipe.title.toLowerCase().includes(search.toLowerCase())
+  )
+
   return (
     <section>
+      {/* latest recipes would be rendered from here: */}
       <h1>Latest recipes</h1>
-      <div className="recipe-grid">
-        {recipes.map((recipe) => (
-          <RecipeCard key={recipe.id} recipe={recipe} />
-        ))}
-      </div>
+      <input
+        type="search"
+        className="search-bar"
+        placeholder="Search recipes..."
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
+      {/* search would filter the recipes now: */}
+      {filteredRecipes.length === 0 ? (
+        <p className="meta">No recipes match "{search}".</p>
+      ) : (
+        <div className="recipe-grid">
+          {filteredRecipes.map((recipe) => (
+            <RecipeCard key={recipe.id} recipe={recipe} />
+          ))}
+        </div>
+      )}
     </section>
   )
 }
