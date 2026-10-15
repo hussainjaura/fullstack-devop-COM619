@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "functions": {
+    "/api/auth/login": {},
+    "/api/auth/logout": {},
+    "/api/auth/me": {},
+    "/api/auth/register": {},
+    "/api/health": {},
+    "/api/me/favorites": {},
+    "/api/me/recipes": {},
+    "/api/recipes": {},
+    "/api/recipes/[id]": {},
+    "/api/recipes/[id]/favorite": {}
+  }
+}
