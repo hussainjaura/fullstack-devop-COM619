@@ -45,6 +45,10 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # run automated tests: 
+      - name: Test
+        run: npm test
+        
       # check the app actually builds:
       - name: Build
         run: npm run build
