@@ -1,0 +1,50 @@
+name: Hussain Client CI
+
+# TRIGGERS: to make the testing CI run:
+on:
+  push:
+    # this runs when my frontend files changes:
+    paths:    
+      - 'client/**'
+      - '.github/workflows/client-ci.yml'
+  pull_request:
+    # and on any PR into main:
+    branches: [main]          
+    paths:
+      - 'client/**'
+      - '.github/workflows/client-ci.yml'
+
+jobs:
+  build:
+    # a fresh Linux machine from GitHub
+    runs-on: ubuntu-latest   
+
+    defaults:
+      run:
+        # this means every "run:" command happens inside client/
+        working-directory: client
+
+    steps:
+      # Download the repo's code onto the runner:
+      - uses: actions/checkout@v4
+
+      # Install Node.js, and cache npm downloads so later runs are faster
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      # Install the exact versions from package-lock.json
+    #      if the package.json doesn't match then this makes every run reproducible:
+      - name: Install dependencies
+    #   npm ci would install exactly what is on the package-lock.json:
+        run: npm ci
+
+      # Check code quality this fails on lint errors:
+      - name: Lint
+        run: npm run lint
+
+      # check the app actually builds:
+      - name: Build
+        run: npm run build

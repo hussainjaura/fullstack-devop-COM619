@@ -83,6 +83,22 @@ h1 {
   cursor: pointer;
 }
 
+/* Search */
+.search-bar {
+  width: 100%;
+  max-width: 400px;
+  padding: 10px 12px;
+  margin-bottom: 20px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font-size: 1rem;
+}
+
+.search-bar:focus {
+  outline: 2px solid var(--saffron);
+  border-color: var(--basil);
+}
+
 /* Recipe grid */
 .recipe-grid {
   display: grid;
