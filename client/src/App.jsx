@@ -5,10 +5,11 @@ import RecipeDetail from './pages/RecipeDetail.jsx'
 import Login from './pages/Login.jsx'
 import Signup from './pages/Signup.jsx'
 import Profile from './pages/Profile.jsx'
+import AuthProvider from './components/AuthProvider.jsx'
 
 function App() {
   return (
-    <>
+    <AuthProvider>
       <Header />
       <main className="container">
         <Routes>
@@ -20,7 +21,7 @@ function App() {
           <Route path="*" element={<p>Page not found.</p>} />
         </Routes>
       </main>
-    </>
+    </AuthProvider>
   )
 }
 

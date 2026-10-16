@@ -10,6 +10,14 @@
   background: var(--cream);
 }
 
+[role="alert"] { color: #a12424; }
+.site-header [role="alert"] { color: white; }
+button:disabled { opacity: 0.6; cursor: wait; }
+.pagination { display: flex; gap: 16px; align-items: center; margin: 24px 0; }
+.recipe-image img { width: 100%; height: 100%; object-fit: cover; }
+.detail-image { width: 100%; max-width: 640px; max-height: 400px; object-fit: cover; border-radius: 8px; }
+section + section { margin-top: 32px; }
+
 * {
   box-sizing: border-box;
 }

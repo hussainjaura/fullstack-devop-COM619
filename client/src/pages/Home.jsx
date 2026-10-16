@@ -1,39 +1,17 @@
-import { useState } from 'react'
-import RecipeCard from '../components/RecipeCard.jsx'
-import recipes from '../data/recipes.js'
+import { useEffect, useState } from 'react'
+import RecipeList from '../components/RecipeList.jsx'
 
-function Home() {
-  // search box filters the recipes by title as you type:
-  // this can become a search query to the API once the backend is done:
+export default function Home() {
   const [search, setSearch] = useState('')
-
-  const filteredRecipes = recipes.filter((recipe) =>
-    recipe.title.toLowerCase().includes(search.toLowerCase())
-  )
-
-  return (
-    <section>
-      {/* latest recipes would be rendered from here: */}
-      <h1>Latest recipes</h1>
-      <input
-        type="search"
-        className="search-bar"
-        placeholder="Search recipes..."
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-      />
-      {/* search would filter the recipes now: */}
-      {filteredRecipes.length === 0 ? (
-        <p className="meta">No recipes match "{search}".</p>
-      ) : (
-        <div className="recipe-grid">
-          {filteredRecipes.map((recipe) => (
-            <RecipeCard key={recipe.id} recipe={recipe} />
-          ))}
-        </div>
-      )}
-    </section>
-  )
+  const [query, setQuery] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(search.trim()), 300)
+    return () => clearTimeout(timer)
+  }, [search])
+  return <section>
+    <h1>Latest recipes</h1>
+    <input type="search" className="search-bar" aria-label="Search recipes" placeholder="Search recipes..."
+      maxLength={200} value={search} onChange={event => setSearch(event.target.value)} />
+    <RecipeList key={query} endpoint="/recipes" query={query} />
+  </section>
 }
-
-export default Home
