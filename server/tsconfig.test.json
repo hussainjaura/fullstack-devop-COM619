@@ -1,0 +1,17 @@
+// Standalone test compilation; inherits backend checks but emits JavaScript for Node's test runner.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // Tests run directly in Node rather than through the Next.js bundler.
+    "module": "CommonJS",
+    "moduleResolution": "node",
+    "noEmit": false,
+    "incremental": false,
+    "isolatedModules": false,
+    // Keep generated test files separate from authored source and production output.
+    "outDir": ".test-dist",
+    "rootDir": "."
+  },
+  "include": ["tests/**/*.ts", "src/lib/**/*.ts"],
+  "exclude": ["node_modules", ".test-dist"]
+}
