@@ -1,11 +1,11 @@
 import { Link, useParams } from 'react-router-dom'
-import recipes from '../data/recipes.js'
+import { getAllRecipes } from '../data/userRecipes.js'
 
 // this needs doing: fetch recipe from the API instead of placeholder data:
 // when the backend is done
 function RecipeDetail() {
   const { id } = useParams()
-  const recipe = recipes.find((r) => r.id === Number(id))
+  const recipe = getAllRecipes().find((r) => r.id === Number(id))
 
   if (!recipe) return <p>Recipe not found.</p>
 
@@ -15,6 +15,8 @@ function RecipeDetail() {
       <div className="detail-banner">{recipe.title.charAt(0)}</div>
       <h1>{recipe.title}</h1>
       <p className="meta">{recipe.time} mins · {recipe.difficulty} · by {recipe.author}</p>
+      {/* only recipes made on the New recipe page have a description: */}
+      {recipe.description && <p>{recipe.description}</p>}
 
       {/* ingredients and method side by side, stacks on mobile: */}
       <div className="detail-columns">

@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import RecipeCard from '../components/RecipeCard.jsx'
-import recipes from '../data/recipes.js'
+import { getAllRecipes } from '../data/userRecipes.js'
 
 function Home() {
   // search box filters the recipes by title as you type:
   // this can become a search query to the API once the backend is done:
   const [search, setSearch] = useState('')
 
-  const filteredRecipes = recipes.filter((recipe) =>
+  const filteredRecipes = getAllRecipes().filter((recipe) =>
     recipe.title.toLowerCase().includes(search.toLowerCase())
   )
 

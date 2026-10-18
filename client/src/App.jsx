@@ -5,6 +5,7 @@ import RecipeDetail from './pages/RecipeDetail.jsx'
 import Login from './pages/Login.jsx'
 import Signup from './pages/Signup.jsx'
 import Profile from './pages/Profile.jsx'
+import CreateRecipe from './pages/CreateRecipe.jsx'
 
 function App() {
   return (
@@ -13,6 +14,7 @@ function App() {
       <main className="container">
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/recipes/new" element={<CreateRecipe />} />
           <Route path="/recipes/:id" element={<RecipeDetail />} />
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
