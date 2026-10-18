@@ -13,8 +13,13 @@ function Home() {
 
   return (
     <section>
+      {/* banner at the top of the home page: */}
+      <div className="hero">
+        <h1>Cook, share and save recipes</h1>
+        <p>Home cooking from the Solent Spoon community.</p>
+      </div>
       {/* latest recipes would be rendered from here: */}
-      <h1>Latest recipes</h1>
+      <h2>Latest recipes</h2>
       <input
         type="search"
         className="search-bar"
