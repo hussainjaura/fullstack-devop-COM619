@@ -121,6 +121,57 @@ h2 {
   border-color: var(--basil);
 }
 
+/* filter chips and sort box from the figma home page; */
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.sort-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.sort-label select {
+  padding: 8px 10px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font: inherit;
+  background: white;
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.chip {
+  background: #e3ece7;
+  color: var(--basil);
+  border: none;
+  border-radius: 999px;
+  padding: 8px 16px;
+  font: inherit;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.chip:hover {
+  background: #d3e2da;
+}
+
+.chip.active {
+  background: var(--basil);
+  color: white;
+}
+
 /* Recipe grid */
 .recipe-grid {
   display: grid;
