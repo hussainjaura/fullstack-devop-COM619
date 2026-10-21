@@ -9,18 +9,50 @@ function RecipeDetail() {
 
   if (!recipe) return <p>Recipe not found.</p>
 
+  // we are going to make the recipe page look like the figma one now;
+  // user recipes have a category and the placeholder ones have tags so use whichever is there;
+  const label = recipe.category || recipe.tags?.join(' · ')
+
   return (
     <section className="recipe-detail">
       <Link to="/" className="back-link">← Back to recipes</Link>
-      <div className="detail-banner">{recipe.title.charAt(0)}</div>
-      <h1>{recipe.title}</h1>
-      <p className="meta">{recipe.time} mins · {recipe.difficulty} · by {recipe.author}</p>
-      {/* only recipes made on the New recipe page have a description: */}
-      {recipe.description && <p>{recipe.description}</p>}
+
+      {/* photo on the left and the title and info on the right like in figma: */}
+      <div className="detail-top">
+        <div className="detail-banner">{recipe.title.charAt(0)}</div>
+        <div className="detail-info">
+          {label && <p className="eyebrow">{label}</p>}
+          <h1>{recipe.title}</h1>
+          {/* first letter of the author is used as the avatar until users have photos; */}
+          <div className="author-row">
+            <span className="avatar">{recipe.author.charAt(0)}</span>
+            <span>by {recipe.author}</span>
+          </div>
+          {/* only recipes made on the New recipe page have a description: */}
+          {recipe.description && <p>{recipe.description}</p>}
+
+          {/* the three little boxes with time serves and difficulty: */}
+          <dl className="stat-boxes">
+            <div>
+              <dt>Total time</dt>
+              <dd>{recipe.time} mins</dd>
+            </div>
+            <div>
+              <dt>Serves</dt>
+              <dd>{recipe.serves || '-'}</dd>
+            </div>
+            <div>
+              <dt>Difficulty</dt>
+              <dd>{recipe.difficulty}</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
 
       {/* ingredients and method side by side, stacks on mobile: */}
       <div className="detail-columns">
-        <div>
+        {/* ingredients sit in a white card now; */}
+        <div className="card ingredients-card">
           <h2>Ingredients</h2>
           <ul>
             {recipe.ingredients.map((item) => (
@@ -30,9 +62,13 @@ function RecipeDetail() {
         </div>
         <div>
           <h2>Method</h2>
-          <ol>
-            {recipe.steps.map((step) => (
-              <li key={step}>{step}</li>
+          {/* each step is its own card with the number in a green circle: */}
+          <ol className="method-steps">
+            {recipe.steps.map((step, index) => (
+              <li key={step} className="card">
+                <span className="step-number">{index + 1}</span>
+                <p>{step}</p>
+              </li>
             ))}
           </ol>
         </div>

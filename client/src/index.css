@@ -245,10 +245,18 @@ h2 {
   font-weight: bold;
 }
 
+/* photo and info side by side on the recipe page; */
+.detail-top {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 32px;
+  margin: 16px 0 32px;
+  align-items: start;
+}
+
 .detail-banner {
-  height: 200px;
-  margin-top: 16px;
-  border-radius: 8px;
+  height: 320px;
+  border-radius: 12px;
   background: var(--basil);
   color: var(--saffron);
   font-size: 5rem;
@@ -261,10 +269,105 @@ h2 {
   display: grid;
   grid-template-columns: 1fr 2fr;
   gap: 32px;
+  align-items: start;
 }
 
-.detail-columns li {
-  margin-bottom: 8px;
+.detail-info h1 {
+  margin: 4px 0 12px;
+  font-size: 2.2rem;
+}
+
+.eyebrow {
+  margin: 0;
+  color: var(--basil);
+  font-size: 0.8rem;
+  font-weight: bold;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.author-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: bold;
+}
+
+.avatar {
+  background: var(--saffron);
+  color: var(--basil-dark);
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* dl has a default margin so it gets reset here; */
+.stat-boxes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 20px 0 0;
+}
+
+.stat-boxes div {
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.stat-boxes dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.stat-boxes dd {
+  margin: 2px 0 0;
+  font-weight: bold;
+  font-size: 1.1rem;
+}
+
+.ingredients-card ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+/* thin line between each ingredient like the figma list; */
+.ingredients-card li {
+  padding: 10px 0;
+  border-bottom: 1px solid #eee;
+}
+
+.ingredients-card li:last-child {
+  border-bottom: none;
+}
+
+.method-steps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.method-steps li {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.method-steps p {
+  margin: 4px 0 0;
+}
+
+/* stops the number circle getting squashed on long steps; */
+.method-steps .step-number {
+  flex-shrink: 0;
 }
 
 /* Create recipe */
@@ -449,9 +552,13 @@ h2 {
     grid-template-columns: 60px 80px 1fr auto;
   }
 
-  .detail-columns {
+  .detail-columns,
+  .detail-top {
     grid-template-columns: 1fr;
-    gap: 0;
+  }
+
+  .detail-banner {
+    height: 200px;
   }
 
   .site-header nav {
