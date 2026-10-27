@@ -1,5 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
+import FavouriteButton from '../components/FavouriteButton.jsx'
 import { getAllRecipes } from '../data/userRecipes.js'
+import { getPreferences, formatTemperature } from '../data/preferences.js'
 
 // this needs doing: fetch recipe from the API instead of placeholder data:
 // when the backend is done
@@ -12,6 +14,7 @@ function RecipeDetail() {
   // we are going to make the recipe page look like the figma one now;
   // user recipes have a category and the placeholder ones have tags so use whichever is there;
   const label = recipe.category || recipe.tags?.join(' · ')
+  const { oven } = getPreferences()
 
   return (
     <section className="recipe-detail">
@@ -27,6 +30,8 @@ function RecipeDetail() {
           <div className="author-row">
             <span className="avatar">{recipe.author.charAt(0)}</span>
             <span>by {recipe.author}</span>
+            {/* save button sits on the right of the author like the figma one; */}
+            <FavouriteButton recipeId={recipe.id} />
           </div>
           {/* only recipes made on the New recipe page have a description: */}
           {recipe.description && <p>{recipe.description}</p>}
@@ -67,7 +72,7 @@ function RecipeDetail() {
             {recipe.steps.map((step, index) => (
               <li key={step} className="card">
                 <span className="step-number">{index + 1}</span>
-                <p>{step}</p>
+                <p>{formatTemperature(step, oven)}</p>
               </li>
             ))}
           </ol>

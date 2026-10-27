@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { saveUserRecipe } from '../data/userRecipes.js'
+import { getCurrentUser } from '../data/auth.js'
+import { getPreferences } from '../data/preferences.js'
 
 const units = ['', 'g', 'kg', 'ml', 'L', 'tsp', 'tbsp', 'cup', 'pinch', 'tin', 'clove']
 const categories = ['Breakfast', 'Lunch', 'Dinner', 'Dessert', 'Snack', 'Drink']
@@ -11,7 +13,7 @@ const newIngredient = () => ({ rowId: nextRowId++, qty: '', unit: '', name: '' }
 const newStep = () => ({ rowId: nextRowId++, text: '' })
 
 // page for making your own recipe:
-// this needs the logged in user from the auth backend, for now the author is just "You":
+// the author is the logged in user's name now, guests still show as "You":
 function CreateRecipe() {
   const navigate = useNavigate()
   const [title, setTitle] = useState('')
@@ -23,7 +25,8 @@ function CreateRecipe() {
   const [photos, setPhotos] = useState([])
   const [ingredients, setIngredients] = useState([newIngredient()])
   const [steps, setSteps] = useState([newStep()])
-  const [visibility, setVisibility] = useState('public')
+  // starts on whatever is picked in the profile preferences:
+  const [visibility, setVisibility] = useState(() => (getPreferences().privateByDefault ? 'private' : 'public'))
   const [error, setError] = useState('')
 
   // previews use URL.createObjectURL so the images show before anything is uploaded:
@@ -62,7 +65,7 @@ function CreateRecipe() {
       difficulty,
       category,
       visibility,
-      author: 'You',
+      author: getCurrentUser()?.name || 'You',
       ingredients: filledIngredients.map((row) =>
         [row.qty, row.unit, row.name.trim()].filter(Boolean).join(' ')
       ),

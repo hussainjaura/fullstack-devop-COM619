@@ -5,6 +5,11 @@
   --cream: #FBF8F1;
   --text: #222;
   --muted: #666;
+  /* extra colours from design-tokens.json for the new pages; */
+  --surface: #fff;
+  --line: #DDE1DB;
+  --basil-50: #E5EFE9;
+  --tomato: #B4432F;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--text);
   background: var(--cream);
@@ -79,6 +84,8 @@ h1 {
   border: none;
   border-radius: 6px;
   padding: 8px 14px;
+  font-family: inherit;
+  font-size: inherit;
   font-weight: bold;
   cursor: pointer;
 }
@@ -542,6 +549,429 @@ h2 {
   gap: 2px;
 }
 
+/* Auth pages, green panel and form side by side like the figma sign up; */
+main.container:has(.auth-page) {
+  max-width: none;
+  padding: 0;
+}
+
+.auth-page {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: calc(100vh - 68px);
+}
+
+.auth-panel {
+  background: var(--basil);
+  color: white;
+  padding: 48px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  position: relative;
+}
+
+.auth-panel h1 {
+  color: white;
+  font-size: 2.6rem;
+  line-height: 1.1;
+  margin: 0 0 20px;
+}
+
+.auth-points {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* saffron tick in front of each point; */
+.auth-points li::before {
+  content: '✓';
+  color: var(--saffron);
+  font-weight: bold;
+  margin-right: 10px;
+}
+
+.auth-footer {
+  position: absolute;
+  bottom: 24px;
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.auth-form {
+  max-width: 440px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 48px 16px;
+  align-self: center;
+}
+
+.auth-form form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.auth-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: bold;
+}
+
+.auth-form input[type="text"],
+.auth-form input[type="email"],
+.auth-form input[type="password"] {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font: inherit;
+  font-weight: normal;
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* red border when the box has an error; */
+.auth-form input[aria-invalid="true"] {
+  border-color: var(--tomato);
+}
+
+.auth-form .checkbox-label {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  font-weight: normal;
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #ecede8;
+  border-radius: 10px;
+  padding: 4px;
+  margin-bottom: 24px;
+}
+
+.auth-tabs a {
+  text-align: center;
+  padding: 10px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-weight: bold;
+}
+
+.auth-tabs a.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.field-error {
+  color: var(--tomato);
+  font-size: 0.9rem;
+  margin: -6px 0 0;
+}
+
+.auth-switch {
+  text-align: center;
+  color: var(--muted);
+}
+
+.auth-switch a {
+  color: var(--basil);
+  font-weight: bold;
+  text-decoration: underline;
+}
+
+/* full width green button for the main action on a form; */
+.btn-primary {
+  background: var(--basil);
+  color: white;
+  padding: 12px 18px;
+  border-radius: 10px;
+}
+
+.btn-danger {
+  background: #fbe3df;
+  color: var(--tomato);
+}
+
+/* Profile */
+/* stops the active link colour turning the letter saffron on a saffron circle; */
+.site-header nav a.header-avatar.active,
+.site-header nav a.header-avatar {
+  color: var(--basil-dark);
+}
+
+.header-avatar {
+  width: 36px;
+  height: 36px;
+  font-weight: bold;
+}
+
+.profile-top {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-bottom: 24px;
+}
+
+.profile-top h1 {
+  margin: 0 0 4px;
+  font-size: 2.4rem;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.avatar-lg {
+  width: 110px;
+  height: 110px;
+  font-size: 3rem;
+  font-weight: bold;
+  flex-shrink: 0;
+}
+
+.profile-stats {
+  display: flex;
+  gap: 20px;
+  margin: 8px 0 0;
+}
+
+.profile-tabs {
+  display: flex;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 24px;
+}
+
+.profile-tabs button {
+  background: none;
+  border: none;
+  border-bottom: 3px solid transparent;
+  padding: 12px 16px;
+  font: inherit;
+  font-weight: bold;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+/* green line under the tab that is open like figma; */
+.profile-tabs button.active {
+  color: var(--text);
+  border-bottom-color: var(--basil);
+}
+
+.profile-guest {
+  max-width: 480px;
+}
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.settings-layout form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.card input[type="email"] {
+  padding: 8px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font: inherit;
+}
+
+.settings-side {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.photo-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--cream);
+  border-radius: 10px;
+  padding: 14px;
+}
+
+.photo-row .avatar {
+  width: 52px;
+  height: 52px;
+  font-weight: bold;
+  flex-shrink: 0;
+}
+
+/* hides the real file input, the label looks like the Upload button instead; */
+.card .upload-btn {
+  margin-left: auto;
+  display: inline-block;
+}
+
+.upload-btn input {
+  display: none;
+}
+
+.pref-row,
+.account-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid #eee;
+}
+
+.pref-row:last-child,
+.account-card {
+  border-bottom: none;
+}
+
+.account-card {
+  padding: 16px 20px;
+  flex-wrap: wrap;
+}
+
+.pref-row > span,
+.account-card > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.toggle {
+  width: 50px;
+  height: 28px;
+  border-radius: 999px;
+  border: none;
+  background: #cfd5d0;
+  position: relative;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.toggle.on {
+  background: var(--basil);
+}
+
+.toggle-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: white;
+  transition: left 0.15s;
+}
+
+/* knob slides to the right when it is on; */
+.toggle.on .toggle-knob {
+  left: 25px;
+}
+
+.segmented {
+  display: flex;
+  background: #ecede8;
+  border-radius: 10px;
+  padding: 3px;
+  flex-shrink: 0;
+}
+
+.segmented button {
+  background: none;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font: inherit;
+  font-weight: bold;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.segmented button.active {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.favourite-btn {
+  margin-left: auto;
+}
+
+.favourite-btn.saved {
+  color: var(--tomato);
+  border-color: var(--tomato);
+}
+
+/* Dark mode, switched on from the profile preferences; */
+/* only the colours change so the layout stays exactly the same; */
+[data-theme="dark"] {
+  --basil: #7FC29B;
+  --basil-dark: #121815;
+  --cream: #121815;
+  --text: #EEF2EE;
+  --muted: #a7b2ac;
+  --surface: #1B231F;
+  --line: #2c3631;
+}
+
+[data-theme="dark"] .site-header,
+[data-theme="dark"] .hero,
+[data-theme="dark"] .auth-panel {
+  background: #1B231F;
+}
+
+[data-theme="dark"] .card,
+[data-theme="dark"] .recipe-card,
+[data-theme="dark"] .stat-boxes div,
+[data-theme="dark"] .btn-outline,
+[data-theme="dark"] .sort-label select,
+[data-theme="dark"] .search-bar,
+[data-theme="dark"] .card input,
+[data-theme="dark"] .card select,
+[data-theme="dark"] .card textarea {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--line);
+}
+
+[data-theme="dark"] .recipe-image,
+[data-theme="dark"] .detail-banner,
+[data-theme="dark"] .step-number {
+  background: #24543F;
+}
+
+[data-theme="dark"] .chip,
+[data-theme="dark"] .auth-tabs,
+[data-theme="dark"] .segmented {
+  background: #24302a;
+}
+
+[data-theme="dark"] .chip.active,
+[data-theme="dark"] .btn-primary {
+  background: var(--basil);
+  color: var(--basil-dark);
+}
+
+[data-theme="dark"] .ingredients-card li,
+[data-theme="dark"] .pref-row {
+  border-color: var(--line);
+}
+
 @media (max-width: 600px) {
   .create-layout,
   .field-grid {
@@ -559,6 +989,34 @@ h2 {
 
   .detail-banner {
     height: 200px;
+  }
+
+  /* the auth and settings pages go to one column on phones; */
+  .auth-page,
+  .settings-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-panel {
+    padding: 32px 16px 56px;
+  }
+
+  .auth-panel h1 {
+    font-size: 1.8rem;
+  }
+
+  .profile-top {
+    gap: 16px;
+  }
+
+  .avatar-lg {
+    width: 72px;
+    height: 72px;
+    font-size: 2rem;
+  }
+
+  .pref-row {
+    flex-wrap: wrap;
   }
 
   .site-header nav {
