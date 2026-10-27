@@ -10,11 +10,15 @@ function Header() {
   return (
     <header className="site-header">
       <div className="container header-inner">
-        <Link to="/" className="logo">Solent Spoon</Link>
+        {/* logo mark from the design folder with the name next to it like figma: */}
+        <Link to="/" className="logo">
+          <img src="/logo.svg" alt="" width="36" height="36" />
+          solent spoon
+        </Link>
         {/* linking all the links: */}
         <nav>
-          <NavLink to="/" end>Recipes</NavLink>
-          <NavLink to="/recipes/new">New recipe</NavLink>
+          <NavLink to="/" end>Browse</NavLink>
+          <NavLink to="/recipes/new" className="btn btn-primary">+ New recipe</NavLink>
           {/* logged in users get their avatar instead of the log in and sign up links: */}
           {user ? (
             <NavLink to="/profile" className="avatar header-avatar" aria-label="My profile">
@@ -22,8 +26,8 @@ function Header() {
             </NavLink>
           ) : (
             <>
-              <NavLink to="/login">Log in</NavLink>
-              <NavLink to="/signup" className="btn">Sign up</NavLink>
+              <NavLink to="/login" className="btn btn-outline">Log in</NavLink>
+              <NavLink to="/signup" className="btn btn-primary">Sign up</NavLink>
             </>
           )}
         </nav>

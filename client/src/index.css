@@ -1,16 +1,17 @@
 :root {
   --basil: #24543F;
   --basil-dark: #1a3d2e;
-  --saffron: #F4B400;
-  --cream: #FBF8F1;
-  --text: #222;
-  --muted: #666;
+  --saffron: #F2B33D;
+  /* page background and text colours swapped to the ones in design-tokens.json; */
+  --cream: #F6F7F4;
+  --text: #18201C;
+  --muted: #4F5A55;
   /* extra colours from design-tokens.json for the new pages; */
   --surface: #fff;
   --line: #DDE1DB;
   --basil-50: #E5EFE9;
   --tomato: #B4432F;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'DM Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--text);
   background: var(--cream);
 }
@@ -39,8 +40,16 @@ main.container {
   padding-bottom: 40px;
 }
 
+/* headings use the figma display font and the dark ink colour instead of green; */
+h1,
+h2,
+h3 {
+  font-family: 'Bricolage Grotesque', 'DM Sans', sans-serif;
+  color: var(--text);
+}
+
 h1 {
-  color: var(--basil);
+  letter-spacing: -0.02em;
 }
 
 .meta {
@@ -50,9 +59,9 @@ h1 {
 
 /* Header */
 .site-header {
-  background: var(--basil);
-  color: white;
-  border-bottom: 4px solid var(--saffron);
+  /* white header with a thin grey line like figma instead of the green one; */
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
 }
 
 .header-inner {
@@ -63,8 +72,13 @@ h1 {
 }
 
 .logo {
-  font-size: 1.4rem;
-  font-weight: bold;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
 }
 
 .site-header nav {
@@ -73,8 +87,15 @@ h1 {
   align-items: center;
 }
 
-.site-header nav a.active:not(.btn) {
-  color: var(--saffron);
+.site-header nav a:not(.btn):not(.avatar) {
+  color: var(--basil);
+  font-weight: bold;
+}
+
+/* underline shows which page you are on now the header is white; */
+.site-header nav a.active:not(.btn):not(.avatar) {
+  text-decoration: underline;
+  text-underline-offset: 6px;
 }
 
 .btn {
@@ -82,8 +103,8 @@ h1 {
   background: var(--saffron);
   color: var(--basil-dark);
   border: none;
-  border-radius: 6px;
-  padding: 8px 14px;
+  border-radius: 10px;
+  padding: 10px 16px;
   font-family: inherit;
   font-size: inherit;
   font-weight: bold;
@@ -94,26 +115,59 @@ h1 {
 .hero {
   background: var(--basil);
   color: white;
-  border-radius: 8px;
-  padding: 32px 24px;
-  margin-bottom: 24px;
+  border-radius: 16px;
+  padding: 40px;
+  margin-bottom: 32px;
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 32px;
+  align-items: center;
 }
 
 .hero h1 {
-  color: var(--saffron);
-  margin: 0 0 8px;
+  color: white;
+  font-size: 3rem;
+  font-weight: 800;
+  line-height: 1.05;
+  margin: 0 0 16px;
 }
 
 .hero p {
   margin: 0;
+  max-width: 520px;
+  line-height: 1.6;
+  opacity: 0.9;
 }
 
-h2 {
-  color: var(--basil);
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
 }
+
+/* see-through button with a white border for Start browsing; */
+.btn-ghost {
+  background: transparent;
+  color: white;
+  border: 1px solid white;
+}
+
+/* cream box where the featured dish photo goes later; */
+.hero-photo {
+  background: #FDF1D8;
+  color: #7a5a14;
+  border-radius: 16px;
+  min-height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 
 /* Search */
 .search-bar {
+  font-family: inherit;
   width: 100%;
   max-width: 400px;
   padding: 10px 12px;
@@ -187,20 +241,21 @@ h2 {
 }
 
 .recipe-card {
-  background: white;
-  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
   overflow: hidden;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
 }
 
 .recipe-card:hover {
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
 }
 
 .recipe-image {
-  height: 140px;
+  height: 170px;
   background: var(--basil);
   color: var(--saffron);
+  font-family: 'Bricolage Grotesque', sans-serif;
   font-size: 3rem;
   display: flex;
   align-items: center;
@@ -208,7 +263,18 @@ h2 {
 }
 
 .recipe-body {
-  padding: 12px 16px;
+  padding: 14px 16px 16px;
+}
+
+/* the soft thumbnail colours from the figma cards, the letter matches each one; */
+.thumb-tomato { background: #F7DCD6; color: #B4432F; }
+.thumb-saffron { background: #FDF1D8; color: #8a6514; }
+.thumb-basil { background: #E5EFE9; color: #24543F; }
+.thumb-oat { background: #EEE5DB; color: #6b5844; }
+
+/* little clock in front of the time like figma; */
+.recipe-body .meta::before {
+  content: '◷ ';
 }
 
 .recipe-body h3 {
@@ -266,6 +332,7 @@ h2 {
   border-radius: 12px;
   background: var(--basil);
   color: var(--saffron);
+  font-family: 'Bricolage Grotesque', sans-serif;
   font-size: 5rem;
   display: flex;
   align-items: center;
@@ -345,6 +412,9 @@ h2 {
 
 /* thin line between each ingredient like the figma list; */
 .ingredients-card li {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 8px;
   padding: 10px 0;
   border-bottom: 1px solid #eee;
 }
@@ -418,10 +488,10 @@ h2 {
 }
 
 .card {
-  background: white;
-  border-radius: 8px;
-  padding: 16px 20px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 20px 24px;
 }
 
 .card h2 {
@@ -908,13 +978,34 @@ main.container:has(.auth-page) {
   color: var(--text);
 }
 
-.favourite-btn {
-  margin-left: auto;
-}
-
 .favourite-btn.saved {
   color: var(--tomato);
   border-color: var(--tomato);
+}
+
+/* Footer */
+.site-footer {
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.9rem;
+  padding: 20px 0;
+}
+
+.footer-inner {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.detail-actions {
+  margin-top: 16px;
+}
+
+/* the save button is a pill now like the Favourite button in figma; */
+.favourite-btn {
+  border-radius: 999px;
+  padding: 10px 18px;
 }
 
 /* Dark mode, switched on from the profile preferences; */
@@ -929,7 +1020,6 @@ main.container:has(.auth-page) {
   --line: #2c3631;
 }
 
-[data-theme="dark"] .site-header,
 [data-theme="dark"] .hero,
 [data-theme="dark"] .auth-panel {
   background: #1B231F;
@@ -993,7 +1083,8 @@ main.container:has(.auth-page) {
 
   /* the auth and settings pages go to one column on phones; */
   .auth-page,
-  .settings-layout {
+  .settings-layout,
+  .hero {
     grid-template-columns: 1fr;
   }
 
@@ -1001,8 +1092,23 @@ main.container:has(.auth-page) {
     padding: 32px 16px 56px;
   }
 
-  .auth-panel h1 {
+  .auth-panel h1,
+  .hero h1 {
     font-size: 1.8rem;
+  }
+
+  .hero {
+    padding: 24px;
+  }
+
+  /* hide the photo box on phones like the figma phone screen; */
+  .hero-photo {
+    display: none;
+  }
+
+  /* the logo text is dropped on small screens so the buttons fit; */
+  .logo {
+    font-size: 0;
   }
 
   .profile-top {
@@ -1022,5 +1128,10 @@ main.container:has(.auth-page) {
   .site-header nav {
     gap: 10px;
     font-size: 0.9rem;
+  }
+
+  /* the figma phone header only has the logo and one button so the rest is hidden; */
+  .site-header nav a:not(:last-child) {
+    display: none;
   }
 }

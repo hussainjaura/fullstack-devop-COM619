@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import RecipeCard from '../components/RecipeCard.jsx'
 import { getAllRecipes } from '../data/userRecipes.js'
+import { getCurrentUser } from '../data/auth.js'
 
 // we are going to add the filter chips from the figma home page now;
 // each chip has a check so the time one can look at the minutes instead of a tag;
@@ -20,6 +22,8 @@ function Home() {
   const [search, setSearch] = useState('')
   const [activeFilter, setActiveFilter] = useState('All')
   const [sortBy, setSortBy] = useState('newest')
+  const navigate = useNavigate()
+  const user = getCurrentUser()
 
   const chip = filters.find((f) => f.label === activeFilter)
   const filteredRecipes = getAllRecipes().filter((recipe) =>
@@ -35,13 +39,36 @@ function Home() {
   return (
     <section>
       {/* banner at the top of the home page: */}
+      {/* same words and two buttons as the figma hero, the photo box is on the right; */}
+      {/* buttons not links so the recipe card tests still only count the cards: */}
       <div className="hero">
-        <h1>Cook, share and save recipes</h1>
-        <p>Home cooking from the Solent Spoon community.</p>
+        <div>
+          <h1>Find something good to cook tonight.</h1>
+          <p>
+            Browse recipes from home cooks. Create a free account to share your own,
+            like the ones you love and keep a list of favourites.
+          </p>
+          <div className="hero-actions">
+            {/* logged in users don't need the sign up button so they get New recipe instead; */}
+            {user ? (
+              <button type="button" className="btn" onClick={() => navigate('/recipes/new')}>Share a recipe</button>
+            ) : (
+              <button type="button" className="btn" onClick={() => navigate('/signup')}>Create a free account</button>
+            )}
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => document.getElementById('latest')?.scrollIntoView({ behavior: 'smooth' })}
+            >
+              Start browsing
+            </button>
+          </div>
+        </div>
+        <div className="hero-photo" aria-hidden="true">Featured dish</div>
       </div>
       {/* latest recipes would be rendered from here: */}
       {/* heading on the left and sort box on the right like in figma; */}
-      <div className="section-header">
+      <div className="section-header" id="latest">
         <h2>Latest recipes</h2>
         <label className="sort-label">Sort by
           <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>

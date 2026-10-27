@@ -22,6 +22,13 @@ function App() {
           <Route path="*" element={<p>Page not found.</p>} />
         </Routes>
       </main>
+      {/* footer from the bottom of the figma home page: */}
+      <footer className="site-footer">
+        <div className="container footer-inner">
+          <span>Solent Spoon · Southampton · a COM619 DevOps project</span>
+          <span>Licensed under Apache 2.0</span>
+        </div>
+      </footer>
     </>
   )
 }

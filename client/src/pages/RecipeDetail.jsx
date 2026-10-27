@@ -1,7 +1,15 @@
 import { Link, useParams } from 'react-router-dom'
 import FavouriteButton from '../components/FavouriteButton.jsx'
+import { thumbColour } from '../data/thumbColours.js'
 import { getAllRecipes } from '../data/userRecipes.js'
 import { getPreferences, formatTemperature } from '../data/preferences.js'
+
+// splits "200g spaghetti" into "200g" and "spaghetti" so the amount gets its own bold column like figma;
+// anything without a number at the start just has an empty amount:
+function splitIngredient(item) {
+  const match = item.match(/^([\d½¼¾/.]+\s?(?:g|kg|ml|L|tsp|tbsp|cups?|cloves?)?)\s+(.+)$/)
+  return match ? [match[1], match[2]] : ['', item]
+}
 
 // this needs doing: fetch recipe from the API instead of placeholder data:
 // when the backend is done
@@ -22,7 +30,8 @@ function RecipeDetail() {
 
       {/* photo on the left and the title and info on the right like in figma: */}
       <div className="detail-top">
-        <div className="detail-banner">{recipe.title.charAt(0)}</div>
+        {/* same soft colour as its card on the home page: */}
+        <div className={`detail-banner thumb-${thumbColour(recipe.id)}`}>{recipe.title.charAt(0)}</div>
         <div className="detail-info">
           {label && <p className="eyebrow">{label}</p>}
           <h1>{recipe.title}</h1>
@@ -30,8 +39,6 @@ function RecipeDetail() {
           <div className="author-row">
             <span className="avatar">{recipe.author.charAt(0)}</span>
             <span>by {recipe.author}</span>
-            {/* save button sits on the right of the author like the figma one; */}
-            <FavouriteButton recipeId={recipe.id} />
           </div>
           {/* only recipes made on the New recipe page have a description: */}
           {recipe.description && <p>{recipe.description}</p>}
@@ -51,6 +58,10 @@ function RecipeDetail() {
               <dd>{recipe.difficulty}</dd>
             </div>
           </dl>
+          {/* save button moved under the stat boxes like the figma Favourite button; */}
+          <div className="detail-actions">
+            <FavouriteButton recipeId={recipe.id} />
+          </div>
         </div>
       </div>
 
@@ -60,9 +71,15 @@ function RecipeDetail() {
         <div className="card ingredients-card">
           <h2>Ingredients</h2>
           <ul>
-            {recipe.ingredients.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
+            {recipe.ingredients.map((item) => {
+              const [amount, name] = splitIngredient(item)
+              return (
+                <li key={item}>
+                  <strong>{amount}</strong>
+                  <span>{name}</span>
+                </li>
+              )
+            })}
           </ul>
         </div>
         <div>
