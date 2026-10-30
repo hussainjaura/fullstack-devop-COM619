@@ -11,3 +11,5 @@ coverage/
 *.log
 tmp/
 output/
+test-results/
+playwright-report/

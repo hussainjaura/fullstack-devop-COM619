@@ -6,7 +6,9 @@ function RecipeCard({ recipe }) {
   const colour = thumbColour(recipe.id)
   return (
     <Link to={`/recipes/${recipe.id}`} className="recipe-card">
-      <div className={`recipe-image thumb-${colour}`}>{recipe.title.charAt(0)}</div>
+      <div className={`recipe-image thumb-${colour}`}>
+        {recipe.imageUrl ? <img src={recipe.imageUrl} alt="" loading="lazy" /> : recipe.title.charAt(0)}
+      </div>
       <div className="recipe-body">
         <h3>{recipe.title}</h3>
         {/* author goes above the time like the figma cards: */}
