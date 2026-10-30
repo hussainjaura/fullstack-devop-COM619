@@ -1,0 +1,59 @@
+/**
+ * @module db
+ * Shared PostgreSQL access; owns connection pooling and transaction cleanup for backend services.
+ */
+import { Pool, type PoolClient, type QueryResultRow } from "pg";
+
+// Reuse the pool across development module reloads instead of opening more connections.
+const shared = globalThis as typeof globalThis & { recipePool?: Pool };
+
+/**
+ * Defers connection setup so importing routes during a build needs no database.
+ * @returns The shared process-wide pool; initializes it and an error listener on first use.
+ * @throws {Error} If DATABASE_URL is missing.
+ */
+function pool(): Pool {
+  if (!shared.recipePool) {
+    if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL must be configured.");
+    shared.recipePool = new Pool({
+      connectionString: process.env.DATABASE_URL,
+      max: 10,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 5000,
+      statement_timeout: 10000
+    });
+    shared.recipePool.on("error", () => console.error("Unexpected idle database connection error."));
+  }
+  return shared.recipePool;
+}
+
+/**
+ * Borrows a pooled connection for a standalone statement.
+ * @param sql - SQL with $1, $2, etc. for caller-provided values.
+ * @param values - Values bound separately from SQL text.
+ * @returns Rows and affected-row metadata; writes may persist immediately.
+ * @throws {Error} Rejects on configuration or database failures.
+ */
+export function query<T extends QueryResultRow = QueryResultRow>(sql: string, values: unknown[] = []) {
+  return pool().query<T>(sql, values);
+}
+
+/**
+ * Keeps related statements on one connection so they commit or roll back together.
+ * @param work - Callback that must use the supplied client for all transaction statements.
+ * @returns The callback result after commit; always releases the connection.
+ * @throws {Error} Callback/database failures propagate after an attempted rollback.
+ */
+export async function transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool().connect();
+  try {
+    await client.query("BEGIN");
+    const result = await work(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    // FIXME: A rollback failure can mask the original exception; preserve both in a future error-handling pass.
+    await client.query("ROLLBACK");
+    throw error;
+  } finally { client.release(); }
+}

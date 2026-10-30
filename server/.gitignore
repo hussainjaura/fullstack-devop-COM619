@@ -1,0 +1,10 @@
+# Keep dependencies, generated output, and private local configuration out of source control.
+node_modules/
+.next/
+.test-dist/
+*.tsbuildinfo
+# Share the safe setup template while keeping real environment files private.
+.env*
+!.env.example
+*.log
+coverage/
