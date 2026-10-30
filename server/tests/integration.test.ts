@@ -331,7 +331,7 @@ test("PostgreSQL-backed account, recipe and saved-recipe lifecycle", async t => 
         to_regclass('public.schema_migrations')::text AS migration_table`);
       assert.equal(state.rows[0].users_table, null, "migration database must be empty");
       assert.equal(state.rows[0].migration_table, null, "migration database must be empty");
-      const env = { ...process.env, DATABASE_URL: freshDatabase };
+      const env = { ...process.env, DATABASE_URL: freshDatabase, DATABASE_URL_UNPOOLED: freshDatabase };
       const run = () => execFileSync(process.execPath, ["--experimental-strip-types", "scripts/migrate.ts"], {
         cwd: process.cwd(), env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]
       });
@@ -356,7 +356,8 @@ test("PostgreSQL-backed account, recipe and saved-recipe lifecycle", async t => 
   });
 
   await t.test("migration reruns are a no-op and checksum mismatches fail", async () => {
-    const env = { ...process.env, DATABASE_URL: database };
+    // Override both URLs so a local Neon production URL cannot leak into test migrations.
+    const env = { ...process.env, DATABASE_URL: database, DATABASE_URL_UNPOOLED: database };
     const runMigration = () => execFileSync(process.execPath, ["--experimental-strip-types", "scripts/migrate.ts"], {
       cwd: process.cwd(), env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]
     });
@@ -381,7 +382,7 @@ test("PostgreSQL-backed account, recipe and saved-recipe lifecycle", async t => 
     const lockClient = await pool.connect();
     await lockClient.query("SELECT pg_advisory_lock(6192026)");
     const child = spawn(process.execPath, ["--experimental-strip-types", "scripts/migrate.ts"], {
-      cwd: process.cwd(), env: { ...process.env, DATABASE_URL: database }, stdio: ["ignore", "pipe", "pipe"]
+      cwd: process.cwd(), env: { ...process.env, DATABASE_URL: database, DATABASE_URL_UNPOOLED: database }, stdio: ["ignore", "pipe", "pipe"]
     });
     let childOutput = "";
     child.stdout.setEncoding("utf8").on("data", chunk => { childOutput += chunk; });
@@ -436,7 +437,7 @@ test("PostgreSQL-backed account, recipe and saved-recipe lifecycle", async t => 
     await pool.query("INSERT INTO auth_rate_limits (key, attempts, reset_at) VALUES ($1, 1, now() - interval '1 minute'), ($2, 1, now() + interval '1 hour')", [expiredLimitKey, activeLimitKey]);
     try {
       const result = execFileSync(process.execPath, ["--experimental-strip-types", "scripts/cleanup.ts"], {
-        cwd: process.cwd(), env: { ...process.env, DATABASE_URL: database }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]
+        cwd: process.cwd(), env: { ...process.env, DATABASE_URL: database, DATABASE_URL_UNPOOLED: database }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]
       });
       assert.match(result, /Removed/);
       assert.equal((await pool.query("SELECT 1 FROM sessions WHERE token_hash = $1", [expiredTokenHash])).rowCount, 0);

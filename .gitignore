@@ -13,3 +13,4 @@ tmp/
 output/
 test-results/
 playwright-report/
+.neon

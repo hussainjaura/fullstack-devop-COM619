@@ -8,6 +8,54 @@
 
 ## Run the recipe backend
 
+### Shared Neon database
+
+The root `neon.ts` declares the PostgreSQL setup. The local `.neon` project link
+and all private environment files are ignored by Git. Use Node.js 22.20+ if you
+also want the Neon CLI's skill installer (the app supports 22.14+).
+
+After installing the Neon CLI and signing in with an account granted access to
+the team project, run these commands from the repository root:
+
+```powershell
+neon init -y --org-id org-orange-grass-56644865 --project-id silent-dawn-91380707 --branch production --services postgres
+neon deploy
+npm run neon:env
+```
+
+`neon deploy` writes Neon variables at the root; `npm run neon:env` pulls them
+into `server/.env.local`, where Next.js and the migration scripts read them.
+Set `APP_URL` and `RATE_LIMIT_SECRET` there using `server/.env.example` as a guide.
+Keep credentials private. `DATABASE_URL` uses Neon's pool for API traffic;
+`DATABASE_URL_UNPOOLED` is used for migrations because they hold a session lock.
+
+```powershell
+npm ci
+npm --prefix server ci
+npm --prefix client ci
+npm run db:migrate
+npm run build
+npm start
+```
+
+The root build command builds both apps; root start runs the backend on port 3000.
+Run the frontend separately using the instructions below. Neon hosts the shared
+database; these commands do not publish the frontend or Next.js server online.
+Existing Docker data is not automatically copied into Neon.
+
+For an isolated API smoke test, create a temporary Neon branch, pull its variables
+into `server/.env.neon-verification`, and apply migrations using that file. Start
+the built backend with that same file and `APP_URL=http://localhost:3199` on port
+3199, then run from `server/`:
+
+```powershell
+node --env-file=.env.neon-verification scripts/neon-smoke.mjs
+```
+
+This verifies authentication, persisted database writes, recipe CRUD (create,
+read, update, delete), favorites, and logout. It removes its account and recipe;
+use a disposable branch because authentication rate-limit records may remain.
+
 For the React frontend, set `APP_URL=http://localhost:5173` in `server/.env.local`.
 Start the backend on port 3000 using the instructions below. In a second terminal,
 run `npm ci` and `npm run dev` from `client/`, then open `http://localhost:5173`.
