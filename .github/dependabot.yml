@@ -1,0 +1,29 @@
+version: 2
+updates:
+  # React front end:
+  - package-ecosystem: "npm"
+    directory: "/client"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      client-dependencies:
+        patterns:
+          - "*"
+ 
+  # Nodejs back end:
+  - package-ecosystem: "npm"
+    directory: "/server"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      server-dependencies:
+        patterns:
+          - "*"
+ 
+  # GitHub Actions used in .github/workflows:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
