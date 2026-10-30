@@ -26,7 +26,7 @@ jobs:
 
     steps:
       # Download the repo's code onto the runner:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Install Node.js, and cache npm downloads so later runs are faster
       - uses: actions/setup-node@v4
