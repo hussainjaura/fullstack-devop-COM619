@@ -1,11 +1,22 @@
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { getCurrentUser } from '../data/auth.js'
+import { useState } from 'react'
+import { getPreferences, savePreferences } from '../data/preferences.js'
 
 function Header() {
   // useLocation makes the header re-render after every page change;
   // so it picks up the user straight after logging in or out:
   useLocation()
   const user = getCurrentUser()
+    const [darkMode, setDarkMode] = useState(
+      () => getPreferences().darkMode
+    )
+
+    function toggleTheme(){
+      const nextMode = !darkMode
+      savePreferences({ darkMode:nextMode})
+      setDarkMode(nextMode)
+    }
 
   return (
     <header className="site-header">
@@ -17,6 +28,15 @@ function Header() {
         </Link>
         {/* linking all the links: */}
         <nav>
+          <button
+            type="button"
+            className = "btn btn-outline"
+            onClick = {toggleTheme}
+            
+            >
+              {darkMode ? 'Light mode' : 'Dark mode'}
+          </button>
+
           <NavLink to="/" end>Browse</NavLink>
           <NavLink to="/recipes/new" className="btn btn-primary">+ New recipe</NavLink>
           {/* logged in users get their avatar instead of the log in and sign up links: */}
