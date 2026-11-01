@@ -1,0 +1,13 @@
+# Keep local builds, dependencies, tests and ALL secrets out of the image.
+node_modules
+.next
+.test-dist
+*.tsbuildinfo
+*.log
+coverage
+legacy-express
+tests
+.env*
+env.*
+Dockerfile
+.dockerignore
