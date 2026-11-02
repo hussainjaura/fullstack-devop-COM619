@@ -11,6 +11,31 @@ import { assertSameOrigin, endpoint, MAX_BODY_BYTES, readJson } from "../src/lib
 import { ApiError } from "../src/lib/errors";
 import { csvRecords, mapRecipeRow, parseRVector } from "../src/lib/recipe-import";
 import { Readable } from "node:stream";
+import { optionalUser } from "../src/lib/auth";
+import { Pool } from "pg";
+
+test("public recipe authentication accepts anonymous and malformed-cookie visitors", async () => {
+  for (const cookie of ["", "recipe_session=invalid", "unrelated=value"]) {
+    assert.equal(await optionalUser(new Request("http://localhost/api/recipes", { headers: { Cookie: cookie } })), null);
+  }
+});
+
+test("optional authentication preserves viewer identity, ignores expired sessions and propagates outages", async t => {
+  const shared = globalThis as typeof globalThis & { recipePool?: Pool };
+  const previous = shared.recipePool;
+  const pool = new Pool();
+  shared.recipePool = pool;
+  t.after(async () => { shared.recipePool = previous; await pool.end(); });
+  const user = { id: "11111111-1111-4111-8111-111111111111", name: "Reader", email: "reader@example.com", createdAt: new Date() };
+  const request = new Request("http://localhost/api/recipes", { headers: { Cookie: `recipe_session=${"a".repeat(64)}` } });
+  const lookup = t.mock.method(pool, "query", async () => ({ rows: [user] }));
+  assert.deepEqual(await optionalUser(request), { ...user, username: "Reader" });
+  lookup.mock.mockImplementation(async () => ({ rows: [] }));
+  assert.equal(await optionalUser(request), null);
+  const outage = new Error("Database unavailable");
+  lookup.mock.mockImplementation(async () => { throw outage; });
+  await assert.rejects(optionalUser(request), error => error === outage);
+});
 
 // Whitespace and duplicate tag casing intentionally exercise normalization rather than ideal input only.
 const recipe = {
