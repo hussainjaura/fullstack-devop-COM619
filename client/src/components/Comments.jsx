@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { getCurrentUser } from '../data/auth.js'
 import { getComments, addComment, deleteComment } from '../data/comments.js'
 
-// shows 2 days ago style times like the figma comments;
+// shows 2 days ago style times like the figma comments:
 function timeAgo(iso) {
   const mins = Math.floor((Date.now() - new Date(iso)) / 60000)
   if (mins < 1) return 'just now'
@@ -14,8 +14,8 @@ function timeAgo(iso) {
   return days === 1 ? '1 day ago' : `${days} days ago`
 }
 
-// comments section at the bottom of the recipe page;
-// guests can read them but have to log in to post one;
+// comments section at the bottom of the recipe page:
+// guests can read them but have to log in to post one:
 function Comments({ recipeId, onCountChange }) {
   const user = getCurrentUser()
   const [comments, setComments] = useState(() => getComments(recipeId))
@@ -57,7 +57,7 @@ function Comments({ recipeId, onCountChange }) {
 
       <ul className="comment-list">
         {comments.map((c) => {
-          // your own comments get a green border and a delete button like figma;
+          // your own comments get a green border and a delete button:
           const mine = user && c.author === user.name
           return (
             <li key={c.id} className={`card comment ${mine ? 'mine' : ''}`}>
