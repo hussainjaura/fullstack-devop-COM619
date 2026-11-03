@@ -146,7 +146,7 @@ h1 {
   margin-top: 24px;
 }
 
-/* see-through button with a white border for Start browsing; */
+/* see through button with a white border for Start browsing: */
 .btn-ghost {
   background: transparent;
   color: white;
@@ -266,13 +266,14 @@ h1 {
   padding: 14px 16px 16px;
 }
 
-/* the soft thumbnail colours from the figma cards, the letter matches each one; */
-.thumb-tomato { background: #F7DCD6; color: #B4432F; }
-.thumb-saffron { background: #FDF1D8; color: #8a6514; }
-.thumb-basil { background: #E5EFE9; color: #24543F; }
-.thumb-oat { background: #EEE5DB; color: #6b5844; }
+/* the soft thumbnail colours from the figma cards, the letter matches each one: */
+/* written with the banner class too so the green .detail-banner colour further down doesn't win: */
+.recipe-image.thumb-tomato, .detail-banner.thumb-tomato { background: #F7DCD6; color: #B4432F; }
+.recipe-image.thumb-saffron, .detail-banner.thumb-saffron { background: #FDF1D8; color: #8a6514; }
+.recipe-image.thumb-basil, .detail-banner.thumb-basil { background: #E5EFE9; color: #24543F; }
+.recipe-image.thumb-oat, .detail-banner.thumb-oat { background: #EEE5DB; color: #6b5844; }
 
-/* little clock in front of the time like figma; */
+/* little clock in front of the time: */
 .recipe-body .meta::before {
   content: '◷ ';
 }
@@ -312,13 +313,13 @@ h1 {
   border-radius: 4px;
 }
 
-/* Recipe detail */
+/* Recipe detail: */
 .back-link {
   color: var(--basil);
   font-weight: bold;
 }
 
-/* photo and info side by side on the recipe page; */
+/* photo and info side by side on the recipe page: */
 .detail-top {
   display: grid;
   grid-template-columns: 1.2fr 1fr;
@@ -378,7 +379,7 @@ h1 {
   justify-content: center;
 }
 
-/* dl has a default margin so it gets reset here; */
+/* dl has a default margin so it gets reset here: */
 .stat-boxes {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -410,7 +411,7 @@ h1 {
   margin: 0;
 }
 
-/* thin line between each ingredient like the figma list; */
+/* thin line between each ingredient like the figma list: */
 .ingredients-card li {
   display: grid;
   grid-template-columns: 80px 1fr;
@@ -442,7 +443,7 @@ h1 {
   margin: 4px 0 0;
 }
 
-/* stops the number circle getting squashed on long steps; */
+/* stops the number circle getting squashed on long steps: */
 .method-steps .step-number {
   flex-shrink: 0;
 }
@@ -619,7 +620,7 @@ h1 {
   gap: 2px;
 }
 
-/* Auth pages, green panel and form side by side like the figma sign up; */
+/* Auth pages, green panel and form side by side like the figma sign up: */
 main.container:has(.auth-page) {
   max-width: none;
   padding: 0;
@@ -657,7 +658,7 @@ main.container:has(.auth-page) {
   gap: 10px;
 }
 
-/* saffron tick in front of each point; */
+/* saffron tick in front of each point: */
 .auth-points li::before {
   content: '✓';
   color: var(--saffron);
@@ -705,7 +706,7 @@ main.container:has(.auth-page) {
   color: var(--text);
 }
 
-/* red border when the box has an error; */
+/* red border when the box has an error: */
 .auth-form input[aria-invalid="true"] {
   border-color: var(--tomato);
 }
@@ -1008,8 +1009,126 @@ main.container:has(.auth-page) {
   padding: 10px 18px;
 }
 
-/* Dark mode, switched on from the profile preferences; */
-/* only the colours change so the layout stays exactly the same; */
+[data-theme="dark"] .like-btn.liked {
+  background: #3a201b;
+  border-color: #3a201b;
+}
+
+/* likes and comments from the figma recipe page; */
+.pill {
+  border-radius: 999px;
+  padding: 10px 18px;
+}
+
+.detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.like-btn {
+  background: var(--surface);
+  color: var(--tomato);
+  border: 1px solid var(--line);
+}
+
+/* light red background once it is liked like the Liked · 203 pill: */
+.like-btn.liked {
+  background: #fbe3df;
+  border-color: #fbe3df;
+}
+
+.card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.likes {
+  color: var(--tomato);
+  font-size: 0.9rem;
+  font-weight: bold;
+}
+
+.owner-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--basil-50);
+  color: var(--basil);
+  font-weight: bold;
+  border-radius: 12px;
+  padding: 10px 16px;
+  margin-top: 16px;
+}
+
+.btn-small {
+  padding: 6px 12px;
+  font-size: 0.9rem;
+}
+
+.comments {
+  max-width: 720px;
+  margin-top: 40px;
+}
+
+/* avatar on the left, box in the middle and the button under it on the right: */
+.comment-form {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.comment-form textarea {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font: inherit;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.comment-form button {
+  grid-column: 2;
+  justify-self: end;
+}
+
+.comment-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.comment {
+  display: grid;
+  grid-template-columns: 40px 1fr auto;
+  gap: 12px;
+  align-items: start;
+  padding: 14px 16px;
+}
+
+.comment p {
+  margin: 0 0 4px;
+}
+
+/* green border on your own comment like figma: */
+.comment.mine {
+  border-color: var(--basil);
+}
+
+.comment-form .avatar,
+.comment .avatar {
+  width: 40px;
+  height: 40px;
+  font-weight: bold;
+}
+
+/* Dark mode, switched on from the profile preferences: */
+/* only the colours change so the layout stays exactly the same: */
 [data-theme="dark"] {
   --basil: #7FC29B;
   --basil-dark: #121815;
@@ -1081,7 +1200,7 @@ main.container:has(.auth-page) {
     height: 200px;
   }
 
-  /* the auth and settings pages go to one column on phones; */
+  /* the auth and settings pages go to one column on phones: */
   .auth-page,
   .settings-layout,
   .hero {
@@ -1101,12 +1220,12 @@ main.container:has(.auth-page) {
     padding: 24px;
   }
 
-  /* hide the photo box on phones like the figma phone screen; */
+  /* hide the photo box on phones like the figma phone screen: */
   .hero-photo {
     display: none;
   }
 
-  /* the logo text is dropped on small screens so the buttons fit; */
+  /* the logo text is dropped on small screens so the buttons fit: */
   .logo {
     font-size: 0;
   }
@@ -1130,7 +1249,7 @@ main.container:has(.auth-page) {
     font-size: 0.9rem;
   }
 
-  /* the figma phone header only has the logo and one button so the rest is hidden; */
+  /* the figma phone header only has the logo and one button so the rest is hidden: */
   .site-header nav a:not(:last-child) {
     display: none;
   }

@@ -1,7 +1,11 @@
-import { Link, useParams } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import FavouriteButton from '../components/FavouriteButton.jsx'
+import LikeButton from '../components/LikeButton.jsx'
+import Comments from '../components/Comments.jsx'
 import { thumbColour } from '../data/thumbColours.js'
-import { getAllRecipes } from '../data/userRecipes.js'
+import { getAllRecipes, deleteUserRecipe } from '../data/userRecipes.js'
+import { getComments } from '../data/comments.js'
 import { getPreferences, formatTemperature } from '../data/preferences.js'
 
 // splits "200g spaghetti" into "200g" and "spaghetti" so the amount gets its own bold column like figma;
@@ -15,7 +19,10 @@ function splitIngredient(item) {
 // when the backend is done
 function RecipeDetail() {
   const { id } = useParams()
+  const navigate = useNavigate()
   const recipe = getAllRecipes().find((r) => r.id === Number(id))
+  // kept here so the "3 comments" pill at the top changes when a comment is posted;
+  const [commentCount, setCommentCount] = useState(() => getComments(Number(id)).length)
 
   if (!recipe) return <p>Recipe not found.</p>
 
@@ -23,10 +30,27 @@ function RecipeDetail() {
   // user recipes have a category and the placeholder ones have tags so use whichever is there;
   const label = recipe.category || recipe.tags?.join(' · ')
   const { oven } = getPreferences()
+  // only recipes made on the New recipe page have a visibility so those are "your" recipes;
+  const isMine = Boolean(recipe.visibility)
+
+  function handleDelete() {
+    // asks first because it can't be undone;
+    if (!window.confirm('Delete this recipe? This cannot be undone.')) return
+    deleteUserRecipe(recipe.id)
+    navigate('/profile')
+  }
 
   return (
     <section className="recipe-detail">
       <Link to="/" className="back-link">← Back to recipes</Link>
+
+      {/* green bar at the top from figma so you know it is your recipe and who can see it; */}
+      {isMine && (
+        <div className="owner-bar">
+          <span>Your recipe · {recipe.visibility === 'private' ? 'Private' : 'Public'}</span>
+          <button type="button" className="btn btn-danger btn-small" onClick={handleDelete}>Delete</button>
+        </div>
+      )}
 
       {/* photo on the left and the title and info on the right like in figma: */}
       <div className="detail-top">
@@ -58,9 +82,11 @@ function RecipeDetail() {
               <dd>{recipe.difficulty}</dd>
             </div>
           </dl>
-          {/* save button moved under the stat boxes like the figma Favourite button; */}
+          {/* like, save and comments pills in a row under the stat boxes like figma; */}
           <div className="detail-actions">
+            <LikeButton recipe={recipe} />
             <FavouriteButton recipeId={recipe.id} />
+            <a href="#comments" className="btn btn-outline pill">{commentCount} {commentCount === 1 ? 'comment' : 'comments'}</a>
           </div>
         </div>
       </div>
@@ -95,6 +121,8 @@ function RecipeDetail() {
           </ol>
         </div>
       </div>
+
+      <Comments recipeId={recipe.id} onCountChange={setCommentCount} />
     </section>
   )
 }

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { thumbColour } from '../data/thumbColours.js'
+import { likeCount } from '../data/likes.js'
 
 function RecipeCard({ recipe }) {
   // recipe card that used props to display id title etc:
@@ -11,7 +12,11 @@ function RecipeCard({ recipe }) {
         <h3>{recipe.title}</h3>
         {/* author goes above the time like the figma cards: */}
         <p className="author">by {recipe.author}</p>
-        <p className="meta">{recipe.time} mins · {recipe.difficulty}</p>
+        {/* time on the left and the red heart with the likes on the right like the figma cards: */}
+        <div className="card-footer">
+          <p className="meta">{recipe.time} mins · {recipe.difficulty}</p>
+          <span className="likes" aria-label={`${likeCount(recipe)} likes`}>♥ {likeCount(recipe)}</span>
+        </div>
       </div>
     </Link>
   )
