@@ -1,19 +1,39 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { thumbColour } from '../data/thumbColours.js'
+import { isLiked, toggleLike } from '../data/likes.js'
 
 function RecipeCard({ recipe }) {
-  // recipe card that used props to display id title etc:
   const colour = thumbColour(recipe.id)
+  const [liked, setLiked] = useState(() => isLiked(recipe.id))
+
+  function handleLike() {
+    setLiked(toggleLike(recipe.id))
+  }
   return (
-    <Link to={`/recipes/${recipe.id}`} className="recipe-card">
-      <div className={`recipe-image thumb-${colour}`}>{recipe.title.charAt(0)}</div>
-      <div className="recipe-body">
-        <h3>{recipe.title}</h3>
-        {/* author goes above the time like the figma cards: */}
-        <p className="author">by {recipe.author}</p>
-        <p className="meta">{recipe.time} mins · {recipe.difficulty}</p>
-      </div>
-    </Link>
+    <div className="recipe-card">
+      <Link to={`/recipes/${recipe.id}`}>
+        <div className={`recipe-image thumb-${colour}`}>
+          {recipe.title.charAt(0)}
+        </div>
+        <div className="recipe-body">
+          <h3>{recipe.title}</h3>
+          <p className="author">by {recipe.author}</p>
+          <p className="meta">
+            {recipe.time} mins · {recipe.difficulty}
+          </p>
+        </div>
+      </Link>
+
+      <button
+        type="button"
+        onClick={handleLike}
+        aria-pressed={liked}
+        aria-label={`Like ${recipe.title}`}
+      >
+        <span aria-hidden="true">{liked ? '♥' : '♡'}</span> Like
+      </button>
+    </div>
   )
 }
 
