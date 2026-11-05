@@ -2,7 +2,7 @@
  * @module api/recipes/[id]
  * Individual recipe routes; reads are public and all writes require ownership enforced by recipes.ts.
  */
-import { requireUser } from "@/lib/auth";
+import { optionalUser, requireUser } from "@/lib/auth";
 import { endpoint, json, readJson } from "@/lib/http";
 import { deleteRecipe, getRecipe, updateRecipe } from "@/lib/recipes";
 import { recipeId, recipeInput } from "@/lib/validation";
@@ -13,12 +13,13 @@ type Context = { params: Promise<{ id: string }> };
 
 /**
  * Returns full recipe content while exposing only the author's public identity.
- * @param _request - Framework request; unused because this public read only needs its ID.
+ * @param request - Optional session determines the viewer's likedByMe flag.
  * @param context - Promised route params containing the recipe ID.
  * @returns 200 with a recipe, or a validation/not-found/database error response.
  */
-export const GET = endpoint(async (_request: Request, context: Context) => {
-  return json({ data: await getRecipe(recipeId((await context.params).id)) });
+export const GET = endpoint(async (request: Request, context: Context) => {
+  const user = await optionalUser(request);
+  return json({ data: await getRecipe(recipeId((await context.params).id), user?.id) });
 });
 /**
  * Accepts partial changes without resetting omitted recipe fields.

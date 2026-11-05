@@ -14,7 +14,11 @@ function RecipeCard({ recipe }) {
     <div className="recipe-card">
       <Link to={`/recipes/${recipe.id}`}>
         <div className={`recipe-image thumb-${colour}`}>
-          {recipe.title.charAt(0)}
+        {recipe.imageUrl ? (
+    <img src={recipe.imageUrl} alt="" loading="lazy" />
+    ) : (
+  recipe.title.charAt(0)
+    )}
         </div>
         <div className="recipe-body">
           <h3>{recipe.title}</h3>
