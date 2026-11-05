@@ -1143,3 +1143,31 @@ main.container:has(.auth-page) {
     display: none;
   }
 }
+.like-btn {
+  margin: 0 16px 16px;
+  padding: 8px 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.like-btn[aria-pressed="true"] {
+  color: var(--tomato);
+  border-color: var(--tomato);
+}
+
+.like-btn:focus-visible {
+  outline: 2px solid var(--saffron);
+  outline-offset: 3px;
+}
+
+.like-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}

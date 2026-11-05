@@ -60,6 +60,7 @@ function RecipeCard({ recipe }) {
 
       <button
         type="button"
+        className = "like-btn"
         onClick={handleLike}
         disabled={busy || loading}
         aria-pressed={liked}
