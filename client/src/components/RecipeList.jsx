@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { useApi } from '../lib/useApi.js'
 import RecipeCard from './RecipeCard.jsx'
+import { useAuth } from '../lib/auth.js'
 
-export default function RecipeList({ endpoint, query = '' }) {
+
+function RecipeListContent({ endpoint, query = '' }) {
   const [page, setPage] = useState(1)
   const params = new URLSearchParams({ page, limit: 20 })
   if (query) params.set('q', query)
@@ -17,4 +19,19 @@ export default function RecipeList({ endpoint, query = '' }) {
       <button className="btn" disabled={page >= data.pagination.totalPages} onClick={() => setPage(page + 1)}>Next</button>
     </nav>}
   </>
+}
+export default function RecipeList({ endpoint, query = '' }) {
+  const { user, loading } = useAuth()
+
+  if (loading) {
+    return <p role="status">Checking your session…</p>
+  }
+
+  return (
+    <RecipeListContent
+      key={user?.id ?? 'guest'}
+      endpoint={endpoint}
+      query={query}
+    />
+  )
 }
