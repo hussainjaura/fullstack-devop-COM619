@@ -1,82 +1,160 @@
-// tests for the profile page with the three tabs and the settings;
-// a user is put in localStorage first so the page thinks someone is logged in:
-
-import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { render, screen, within } from '@testing-library/react'
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
+import { beforeEach, vi } from 'vitest'
+import { AuthContext } from '../lib/auth.js'
+import { api } from '../lib/api.js'
 import Profile from '../pages/Profile.jsx'
-import { getPreferences } from '../data/preferences.js'
 
-function renderProfile() {
+vi.mock('../lib/api.js', () => ({
+  api: vi.fn(),
+}))
+
+const account = {
+  id: 'test-user',
+  name: 'Matt',
+}
+
+const savedRecipe = {
+  id: 4,
+  title: 'Chickpea Curry',
+  author: 'Ravi',
+  time: 35,
+  difficulty: 'Easy',
+  likeCount: 0,
+  likedByMe: false,
+}
+
+const ownRecipe = {
+  id: 5,
+  title: 'Matt test pasta',
+  author: 'Matt',
+  time: 15,
+  difficulty: 'Easy',
+  likeCount: 0,
+  likedByMe: false,
+}
+
+function LoginDestination() {
+  const location = useLocation()
+
+  return (
+    <>
+      <p>Login page</p>
+      <p>Return to: {location.state?.from}</p>
+    </>
+  )
+}
+
+function renderProfile(auth = {}) {
   render(
-    <MemoryRouter>
-      <Profile />
+    <MemoryRouter initialEntries={['/profile']}>
+      <AuthContext.Provider
+        value={{
+          user: null,
+          loading: false,
+          error: null,
+          ...auth,
+        }}
+      >
+        <Routes>
+          <Route path="/profile" element={<Profile />} />
+          <Route path="/login" element={<LoginDestination />} />
+        </Routes>
+      </AuthContext.Provider>
     </MemoryRouter>
   )
 }
 
-function logInAs(name) {
-  localStorage.setItem('currentUser', JSON.stringify({ name, email: 'test@example.com', bio: 'Home cook.' }))
-}
-
 beforeEach(() => {
-  localStorage.clear()
-  document.documentElement.dataset.theme = 'light'
+  api.mockReset()
+
+  api.mockImplementation(async (path) => {
+    const url = new URL(path, 'http://localhost')
+    let recipes
+
+    if (url.pathname === '/me/favorites') {
+      recipes = [savedRecipe]
+    } else if (url.pathname === '/me/recipes') {
+      recipes = [ownRecipe]
+    } else {
+      throw new Error(`Unexpected request: ${path}`)
+    }
+
+    return {
+      data: recipes,
+      pagination: {
+        page: 1,
+        limit: 20,
+        total: recipes.length,
+        totalPages: 1,
+      },
+    }
+  })
 })
 
 describe('Profile page', () => {
-  it('asks guests to log in', () => {
+  it('redirects guests to login and remembers the profile destination', async () => {
     renderProfile()
 
-    expect(screen.getByText('Log in or sign up to see your recipes and favourites.')).toBeInTheDocument()
+    expect(await screen.findByText('Login page')).toBeInTheDocument()
+    expect(screen.getByText('Return to: /profile')).toBeInTheDocument()
+    expect(api).not.toHaveBeenCalled()
   })
 
-  it('shows the name, bio and counts for a logged in user', () => {
-    logInAs('Hussain')
-    renderProfile()
+  it('shows a message while checking the session', () => {
+    renderProfile({ loading: true })
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Hussain' })).toBeInTheDocument()
-    expect(screen.getByText('Home cook.')).toBeInTheDocument()
-    expect(screen.getByText('recipes').parentElement).toHaveTextContent('0 recipes')
+    expect(screen.getByRole('status'))
+      .toHaveTextContent('Checking your session…')
+    expect(api).not.toHaveBeenCalled()
   })
 
-  it('shows saved recipes in the Favourites tab', async () => {
-    const user = userEvent.setup()
-    logInAs('Hussain')
-    // recipe 4 is the chickpea curry in the placeholder data:
-    localStorage.setItem('favourites', JSON.stringify([4]))
-    renderProfile()
+  it('shows a session error', () => {
+    renderProfile({ error: 'Unable to check your session.' })
 
-    await user.click(screen.getByRole('tab', { name: 'Favourites' }))
-
-    expect(screen.getByRole('heading', { level: 3, name: 'Chickpea Curry' })).toBeInTheDocument()
+    expect(screen.getByRole('alert'))
+      .toHaveTextContent('Unable to check your session.')
+    expect(api).not.toHaveBeenCalled()
   })
 
-  it('saves a new display name from the settings tab', async () => {
-    const user = userEvent.setup()
-    logInAs('Hussain')
-    renderProfile()
+  it('welcomes the user and shows saved and own recipes separately', async () => {
+    renderProfile({ user: account })
 
-    await user.click(screen.getByRole('tab', { name: 'Settings' }))
-    const nameBox = screen.getByLabelText('Display name')
-    await user.clear(nameBox)
-    await user.type(nameBox, 'Hussain J')
-    await user.click(screen.getByRole('button', { name: 'Save profile' }))
+    expect(screen.getByRole('heading', { name: 'My profile' }))
+      .toBeInTheDocument()
+    expect(screen.getByText('Welcome, Matt.')).toBeInTheDocument()
 
-    expect(screen.getByRole('status')).toHaveTextContent('Profile saved.')
-    expect(screen.getByRole('heading', { level: 1, name: 'Hussain J' })).toBeInTheDocument()
+    const saved = screen.getByRole('region', { name: 'Saved recipes' })
+    const mine = screen.getByRole('region', { name: 'My recipes' })
+
+    expect(await within(saved).findByRole('heading', {
+      name: 'Chickpea Curry',
+    })).toBeInTheDocument()
+
+    expect(await within(mine).findByRole('heading', {
+      name: 'Matt test pasta',
+    })).toBeInTheDocument()
+
+    expect(within(saved).queryByText('Matt test pasta'))
+      .not.toBeInTheDocument()
+    expect(within(mine).queryByText('Chickpea Curry'))
+      .not.toBeInTheDocument()
   })
 
-  it('turns dark mode on and remembers it', async () => {
-    const user = userEvent.setup()
-    logInAs('Hussain')
-    renderProfile()
+  it('shows empty messages when both recipe lists are empty', async () => {
+    api.mockResolvedValue({
+      data: [],
+      pagination: {
+        page: 1,
+        limit: 20,
+        total: 0,
+        totalPages: 0,
+      },
+    })
 
-    await user.click(screen.getByRole('tab', { name: 'Settings' }))
-    await user.click(screen.getByRole('switch', { name: 'Dark mode' }))
+    renderProfile({ user: account })
 
-    expect(screen.getByRole('switch', { name: 'Dark mode' })).toHaveAttribute('aria-checked', 'true')
-    expect(document.documentElement.dataset.theme).toBe('dark')
-    expect(getPreferences().darkMode).toBe(true)
+    expect(await screen.findAllByText('No recipes yet.')).toHaveLength(2)
+    expect(screen.queryAllByRole('link')).toHaveLength(0)
   })
 })
