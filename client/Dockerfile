@@ -4,6 +4,8 @@
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
+# Skip the large Cypress binary download; it is only needed for running tests.
+ENV CYPRESS_INSTALL_BINARY=0
 RUN npm ci
 COPY . .
 RUN npm run build

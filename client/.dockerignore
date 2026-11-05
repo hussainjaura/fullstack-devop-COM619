@@ -8,3 +8,5 @@ coverage
 .env*
 Dockerfile
 .dockerignore
+cypress
+cypress.config.js
