@@ -222,11 +222,12 @@ GET /api/recipes?q=tomato+pasta&tag=vegetarian&difficulty=easy&maxTime=30&page=1
 | `tag` | Exact tag match, normalized to lowercase |
 | `difficulty` | `easy`, `medium`, or `hard` |
 | `maxTime` | Maximum prep + cook time in minutes, including zero |
+| `sort` | `newest` (default) or `quickest` (lowest prep + cook time first) |
 | `authorId` | Author UUID |
 | `page` | 1–100,000; default 1 |
 | `limit` | 1–100; default 20 |
 
-Filters combine with AND. Results are ordered newest first, with ID as a stable tie-breaker. Full-text search matches word forms, not arbitrary substrings. Lists return client-ready summaries containing `id`, `title`, `time`, `difficulty`, and `author`; fetch an individual recipe for ingredients and instructions. The same filters are available for `/api/me/recipes` and `/api/me/favorites`; saved recipes are also ordered by recipe creation date.
+Filters combine with AND. Results default to newest first, with ID as a stable tie-breaker. Quickest sorting orders by total cooking time, then creation date and ID descending for stable ties. Sorting happens before pagination. Full-text search matches word forms, not arbitrary substrings. Lists return client-ready summaries containing `id`, `title`, `time`, `difficulty`, and `author`; fetch an individual recipe for ingredients and instructions. The same filters and sorting are available for `/api/me/recipes` and `/api/me/favorites`.
 
 ```json
 {

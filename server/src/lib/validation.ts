@@ -206,7 +206,7 @@ export function recipeInput(value: unknown, partial = false): Partial<RecipeInpu
  */
 export function listParams(url: string) {
   const params = new URL(url).searchParams;
-  const allowed = ["page", "limit", "q", "tag", "difficulty", "maxTime", "authorId"];
+  const allowed = ["page", "limit", "q", "tag", "difficulty", "maxTime", "authorId", "sort"];
   for (const key of params.keys()) {
     if (!allowed.includes(key) || params.getAll(key).length > 1) invalid(`Unknown or repeated query parameter: ${key}.`);
   }
@@ -225,6 +225,8 @@ export function listParams(url: string) {
     return integer(value === null ? fallback : Number(value), key, min, max);
   }
   const difficulty = params.get("difficulty");
+  const sort = params.get("sort") ?? "newest";
+  if (sort !== "newest" && sort !== "quickest") invalid("Invalid sort order.");
   if (difficulty !== null && !["easy", "medium", "hard"].includes(difficulty)) invalid("Invalid difficulty filter.");
   return {
     page: numberParam("page", 1, 1, 100000),
@@ -232,6 +234,7 @@ export function listParams(url: string) {
     q: params.has("q") ? text(params.get("q"), "q", 1, 200) : undefined,
     tag: params.has("tag") ? text(params.get("tag"), "tag", 1, 40).toLowerCase() : undefined,
     difficulty,
+    sort,
     maxTime: params.has("maxTime") ? numberParam("maxTime", 0, 0, 20160) : undefined,
     authorId: params.has("authorId") ? uuid(params.get("authorId")!) : undefined
   };

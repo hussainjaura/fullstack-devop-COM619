@@ -81,13 +81,17 @@ export async function listRecipes(url: string, scope?: { authorId?: string; save
   if (scope?.authorId) add("r.author_id = ?", scope.authorId);
   if (scope?.savedBy) add("EXISTS (SELECT 1 FROM favorites f WHERE f.recipe_id = r.id AND f.user_id = ?)", scope.savedBy);
   const filter = where.length ? `WHERE ${where.join(" AND ")}` : "";
+  // Fixed SQL fragments only; sort the complete result before applying pagination.
+  const order = params.sort === "quickest"
+    ? "r.prep_minutes + r.cook_minutes ASC, r.created_at DESC, r.id DESC"
+    : "r.created_at DESC, r.id DESC";
   // One statement gives the count and page a consistent database snapshot, including empty pages.
   const result = await query<{ data: unknown[]; total: number }>(`
     SELECT
       (SELECT count(*)::int FROM recipes r ${filter}) AS total,
       COALESCE((SELECT json_agg(page) FROM (
         SELECT ${summaryColumns}, ${likeColumns(`$${values.length + 3}`)} FROM recipes r JOIN users u ON u.id = r.author_id
-        ${filter} ORDER BY r.created_at DESC, r.id DESC
+        ${filter} ORDER BY ${order}
         LIMIT $${values.length + 1} OFFSET $${values.length + 2}
       ) page), '[]'::json) AS data
   `, [...values, params.limit, (params.page - 1) * params.limit, viewerId ?? null]);
