@@ -1,5 +1,6 @@
 import { Routes, Route } from 'react-router-dom'
 import Header from './components/Header.jsx'
+import BottomNav from './components/BottomNav.jsx'
 import Home from './pages/Home.jsx'
 import RecipeDetail from './pages/RecipeDetail.jsx'
 import Login from './pages/Login.jsx'
@@ -29,6 +30,8 @@ function App() {
           <span>Licensed under Apache 2.0</span>
         </div>
       </footer>
+      {/* shows the bottom bar on phones like figma; */}
+      <BottomNav />
     </>
   )
 }

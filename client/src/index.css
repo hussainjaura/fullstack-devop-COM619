@@ -1181,6 +1181,11 @@ main.container:has(.auth-page) {
   border-color: var(--line);
 }
 
+/* bottom bar from the figma phone screen, only shown on phones further down; */
+.bottom-nav {
+  display: none;
+}
+
 @media (max-width: 600px) {
   .create-layout,
   .field-grid {
@@ -1252,5 +1257,34 @@ main.container:has(.auth-page) {
   /* the figma phone header only has the logo and one button so the rest is hidden: */
   .site-header nav a:not(:last-child) {
     display: none;
+  }
+
+  /* the bar sits fixed at the bottom so the page gets extra space underneath it; */
+  body {
+    padding-bottom: 64px;
+  }
+
+  .bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 10;
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+  }
+
+  .bottom-nav a {
+    padding: 14px 4px;
+    text-align: center;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+
+  .bottom-nav a.active {
+    color: var(--basil);
+    font-weight: bold;
   }
 }
