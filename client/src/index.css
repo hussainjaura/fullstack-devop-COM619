@@ -405,6 +405,40 @@ h1 {
   font-size: 1.1rem;
 }
 
+/* the servings stepper sits next to the ingredients heading like the figma card; */
+.ingredients-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.servings-stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.servings-stepper button {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--basil);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.servings-stepper button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .ingredients-card ul {
   list-style: none;
   padding: 0;

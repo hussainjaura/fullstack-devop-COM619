@@ -15,6 +15,12 @@ function splitIngredient(item) {
   return match ? [match[1], match[2]] : ['', item]
 }
 
+// scales the number at the start of an amount so "200g" for 4 becomes "100g" for 2;
+// rounds to one decimal place and leaves amounts like "½" alone because they have no plain number;
+function scaleAmount(amount, factor) {
+  return amount.replace(/^\d+(\.\d+)?/, (num) => String(Math.round(Number(num) * factor * 10) / 10))
+}
+
 // this needs doing: fetch recipe from the API instead of placeholder data:
 // when the backend is done
 function RecipeDetail() {
@@ -23,6 +29,9 @@ function RecipeDetail() {
   const recipe = getAllRecipes().find((r) => r.id === Number(id))
   // kept here so the "3 comments" pill at the top changes when a comment is posted;
   const [commentCount, setCommentCount] = useState(() => getComments(Number(id)).length)
+  // servings stepper on the ingredients card starts at what the recipe serves;
+  const startServings = recipe?.serves || null
+  const [servings, setServings] = useState(startServings)
 
   if (!recipe) return <p>Recipe not found.</p>
 
@@ -95,13 +104,31 @@ function RecipeDetail() {
       <div className="detail-columns">
         {/* ingredients sit in a white card now; */}
         <div className="card ingredients-card">
-          <h2>Ingredients</h2>
+          {/* heading on the left and the servings stepper on the right like figma; */}
+          {/* recipes without a serves number can't be scaled so they don't get the stepper; */}
+          <div className="ingredients-header">
+            <h2>Ingredients</h2>
+            {startServings && (
+              <div className="servings-stepper">
+                <button
+                  type="button"
+                  aria-label="Fewer servings"
+                  disabled={servings <= 1}
+                  onClick={() => setServings(servings - 1)}
+                >
+                  −
+                </button>
+                <span aria-live="polite">{servings} {servings === 1 ? 'serving' : 'servings'}</span>
+                <button type="button" aria-label="More servings" onClick={() => setServings(servings + 1)}>+</button>
+              </div>
+            )}
+          </div>
           <ul>
             {recipe.ingredients.map((item) => {
               const [amount, name] = splitIngredient(item)
               return (
                 <li key={item}>
-                  <strong>{amount}</strong>
+                  <strong>{startServings ? scaleAmount(amount, servings / startServings) : amount}</strong>
                   <span>{name}</span>
                 </li>
               )
