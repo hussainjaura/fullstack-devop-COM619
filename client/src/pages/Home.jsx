@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import RecipeCard from '../components/RecipeCard.jsx'
 import { getAllRecipes } from '../data/userRecipes.js'
 import { getCurrentUser } from '../data/auth.js'
 
 // we are going to add the filter chips from the figma home page now;
 // each chip has a check so the time one can look at the minutes instead of a tag;
-// user recipes only have a category so that gets checked as well as the tags;
+// user recipes only have a category so that gets checked as well as the tags:
 const filters = [
   { label: 'All', matches: () => true },
   { label: 'Breakfast', matches: (r) => r.category === 'Breakfast' || r.tags?.includes('Breakfast') },
@@ -19,19 +19,27 @@ const filters = [
 function Home() {
   // search box filters the recipes by title as you type:
   // this can become a search query to the API once the backend is done:
-  const [search, setSearch] = useState('')
+  // the search lives in the url as ?q= now so the header search box can fill it in:
+  const [params, setParams] = useSearchParams()
+  const search = params.get('q') || ''
+  // replace stops every letter you type being added to the back button history;
+  const setSearch = (value) => setParams(value ? { q: value } : {}, { replace: true })
   const [activeFilter, setActiveFilter] = useState('All')
   const [sortBy, setSortBy] = useState('newest')
   const navigate = useNavigate()
   const user = getCurrentUser()
 
   const chip = filters.find((f) => f.label === activeFilter)
-  const filteredRecipes = getAllRecipes().filter((recipe) =>
-    recipe.title.toLowerCase().includes(search.toLowerCase()) && chip.matches(recipe)
-  )
+  // looks at the title, the cook and the ingredients like the figma search box says:
+  const term = search.toLowerCase()
+  const matchesSearch = (recipe) =>
+    recipe.title.toLowerCase().includes(term) ||
+    recipe.author.toLowerCase().includes(term) ||
+    recipe.ingredients.some((item) => item.toLowerCase().includes(term))
+  const filteredRecipes = getAllRecipes().filter((recipe) => matchesSearch(recipe) && chip.matches(recipe))
 
-  // newest is the order they already come in so only quickest needs sorting;
-  // slice first so the original list does not get changed;
+  // newest is the order they already come in so only quickest needs sorting:
+  // slice first so the original list does not get changed:
   const shownRecipes = sortBy === 'quickest'
     ? filteredRecipes.slice().sort((a, b) => a.time - b.time)
     : filteredRecipes

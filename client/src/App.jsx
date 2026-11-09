@@ -27,7 +27,11 @@ function App() {
       <footer className="site-footer">
         <div className="container footer-inner">
           <span>Solent Spoon · Southampton · a COM619 DevOps project</span>
-          <span>Licensed under Apache 2.0</span>
+          {/* link to the repo like the figma footer; */}
+          <span>
+            Licensed under Apache 2.0 ·{' '}
+            <a href="https://github.com/hussainjaura/fullstack-devop-COM619" target="_blank" rel="noreferrer">Source on GitHub</a>
+          </span>
         </div>
       </footer>
       {/* shows the bottom bar on phones like figma; */}

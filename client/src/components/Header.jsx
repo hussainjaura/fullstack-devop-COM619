@@ -1,4 +1,5 @@
-import { Link, NavLink, useLocation } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { getCurrentUser } from '../data/auth.js'
 
 function Header() {
@@ -6,6 +7,15 @@ function Header() {
   // so it picks up the user straight after logging in or out:
   useLocation()
   const user = getCurrentUser()
+  const navigate = useNavigate()
+  const [query, setQuery] = useState('')
+
+  // the header search sends you to the home page with ?q= in the url;
+  // the home page reads it so the recipes are already filtered when it opens;
+  function handleSearch(e) {
+    e.preventDefault()
+    navigate(query.trim() ? `/?q=${encodeURIComponent(query.trim())}` : '/')
+  }
 
   return (
     <header className="site-header">
@@ -15,6 +25,16 @@ function Header() {
           <img src="/logo.svg" alt="" width="36" height="36" />
           solent spoon
         </Link>
+        {/* search box in the middle of the header like the figma desktop screens: */}
+        <form className="header-search" role="search" onSubmit={handleSearch}>
+          <input
+            type="search"
+            placeholder="Search recipes, ingredients, cooks"
+            aria-label="Search all recipes"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </form>
         {/* linking all the links: */}
         <nav>
           <NavLink to="/" end>Browse</NavLink>

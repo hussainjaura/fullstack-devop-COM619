@@ -1161,6 +1161,33 @@ main.container:has(.auth-page) {
   font-weight: bold;
 }
 
+/* header search from the figma desktop screens, grows to fill the space between the logo and links; */
+.header-search {
+  flex: 1;
+  max-width: 460px;
+  margin: 0 24px;
+}
+
+.header-search input {
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--cream);
+  color: var(--text);
+  font: inherit;
+}
+
+.header-search input:focus {
+  outline: 2px solid var(--saffron);
+  border-color: var(--basil);
+}
+
+.footer-inner a {
+  color: var(--basil);
+  text-decoration: underline;
+}
+
 /* Dark mode, switched on from the profile preferences: */
 /* only the colours change so the layout stays exactly the same: */
 [data-theme="dark"] {
@@ -1221,6 +1248,11 @@ main.container:has(.auth-page) {
 }
 
 @media (max-width: 600px) {
+  /* the figma phone screen has the search on the home page so the header one is hidden: */
+  .header-search {
+    display: none;
+  }
+
   .create-layout,
   .field-grid {
     grid-template-columns: 1fr;
