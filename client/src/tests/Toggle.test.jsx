@@ -43,4 +43,12 @@ describe('Toggle', () => {
     expect(handleChangeMock).toHaveBeenCalledTimes(1)
     expect(handleChangeMock).toHaveBeenCalledWith(true)
   })
+
+  // same again but the other way round, if its already on it should ask to turn off:
+  it('asks to turn off when it is already on', async () => {
+    const handleChangeMock = vi.fn()
+    render(<Toggle label="Dark mode" checked={true} onChange={handleChangeMock} />)
+    await userEvent.setup().click(screen.getByRole('switch'))
+    expect(handleChangeMock).toHaveBeenCalledWith(false)
+  })
 })
