@@ -31,13 +31,15 @@ describe('Toggle', () => {
   // this is the "slightly better" one from the lab, using a mock function:
   // jest.fn() in the lab is vi.fn() in vitest, same thing:
   it('calls onChange with the opposite value when clicked', async () => {
+    // ARRANGE
     const user = userEvent.setup()
     const handleChangeMock = vi.fn()
     render(<Toggle label="Dark mode" checked={false} onChange={handleChangeMock} />)
 
+    // ACT
     await user.click(screen.getByRole('switch'))
 
-    // clicked once and it was off so it should ask to turn on (true):
+    // ASSERT: clicked once and it was off so it should ask to turn on (true):
     expect(handleChangeMock).toHaveBeenCalledTimes(1)
     expect(handleChangeMock).toHaveBeenCalledWith(true)
   })

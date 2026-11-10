@@ -41,10 +41,11 @@ beforeEach(() => {
 
 describe('Create recipe form', () => {
   it('sends the filled in recipe when you press save', async () => {
+    // ARRANGE
     const user = userEvent.setup()
     renderCreateRecipe()
 
-    // fill in the basics card:
+    // ACT: fill in the basics card:
     await user.type(screen.getByLabelText('Title'), 'Test Tacos')
     await user.type(screen.getByLabelText('Short description'), 'quick tacos for after uni')
     await user.type(screen.getByLabelText('Total time (mins)'), '20')
@@ -59,7 +60,7 @@ describe('Create recipe form', () => {
 
     await user.click(screen.getByRole('button', { name: 'Save recipe' }))
 
-    // the important bit, it got called once with exactly what we typed:
+    // ASSERT: the important bit, it got called once with exactly what we typed:
     // time and serves come out as numbers and the author is the fake logged in user:
     expect(saveUserRecipe).toHaveBeenCalledTimes(1)
     expect(saveUserRecipe).toHaveBeenCalledWith({
@@ -80,12 +81,14 @@ describe('Create recipe form', () => {
   })
 
   it('does not save anything if the form is not filled in', async () => {
+    // ARRANGE
     const user = userEvent.setup()
     renderCreateRecipe()
 
+    // ACT: press save straight away:
     await user.click(screen.getByRole('button', { name: 'Save recipe' }))
 
-    // the error shows and the mock never got called so nothing would go to the api:
+    // ASSERT: the error shows and the mock never got called so nothing would go to the api:
     expect(screen.getByRole('alert')).toBeInTheDocument()
     expect(saveUserRecipe).not.toHaveBeenCalled()
   })
