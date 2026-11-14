@@ -1,53 +1,48 @@
-// tests for the Save button on the recipe page and the oven temperature preference;
-
-import { render, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { Routes, Route } from 'react-router-dom'
 import RecipeDetail from '../pages/RecipeDetail.jsx'
-import { getFavouriteIds } from '../data/favourites.js'
 import { formatTemperature } from '../data/preferences.js'
+import { mockApi, renderPage, cook, curry, cake, page, response } from './helpers.jsx'
 
 function renderRecipe(id) {
-  render(
-    <MemoryRouter initialEntries={[`/recipes/${id}`]}>
-      <Routes>
-        <Route path="/recipes/:id" element={<RecipeDetail />} />
-      </Routes>
-    </MemoryRouter>
-  )
+  renderPage(<Routes><Route path="/recipes/:id" element={<RecipeDetail />} /></Routes>, ['/recipes/' + id])
 }
-
-beforeEach(() => localStorage.clear())
-
-describe('Saving favourites', () => {
-  it('saves and unsaves a recipe', async () => {
-    const user = userEvent.setup()
-    renderRecipe(4)
-
-    await user.click(screen.getByRole('button', { name: '♡ Save' }))
-    expect(screen.getByRole('button', { name: '♥ Saved' })).toHaveAttribute('aria-pressed', 'true')
-    expect(getFavouriteIds()).toEqual([4])
-
-    // clicking again takes it back off the list:
-    await user.click(screen.getByRole('button', { name: '♥ Saved' }))
-    expect(getFavouriteIds()).toEqual([])
-  })
+it('saves and unsaves through the authenticated API', async () => {
+  const requests = mockApi({
+    'GET /api/recipes/4': { data: curry },
+    'GET /api/me/favorites?limit=100&page=1': page([]),
+    'PUT /api/recipes/4/favorite': () => response(null, 204),
+    'DELETE /api/recipes/4/favorite': () => response(null, 204),
+  }, cook)
+  renderRecipe(4)
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'Save recipe' }))
+  await user.click(await screen.findByRole('button', { name: 'Unsave recipe' }))
+  expect(await screen.findByRole('button', { name: 'Save recipe' })).toBeEnabled()
+  expect(requests).toHaveBeenCalledWith('/api/recipes/4/favorite', expect.objectContaining({ method: 'PUT', credentials: 'same-origin' }))
+  expect(requests).toHaveBeenCalledWith('/api/recipes/4/favorite', expect.objectContaining({ method: 'DELETE' }))
 })
-
-describe('Oven temperature', () => {
-  it('leaves celsius alone by default', () => {
-    expect(formatTemperature('Bake at 180C for 40 minutes.', 'C')).toBe('Bake at 180C for 40 minutes.')
-  })
-
-  it('changes to fahrenheit rounded to the nearest 5', () => {
-    expect(formatTemperature('Bake at 180C for 40 minutes.', 'F')).toBe('Bake at 355F for 40 minutes.')
-  })
-
-  it('shows fahrenheit on the recipe page when it is picked', () => {
-    localStorage.setItem('preferences', JSON.stringify({ oven: 'F' }))
-    // recipe 5 is the lemon drizzle cake which bakes at 180C:
-    renderRecipe(5)
-
-    expect(screen.getByText('Bake at 355F for 40 minutes.')).toBeInTheDocument()
-  })
+it('keeps the save state when the API rejects the change', async () => {
+  mockApi({
+    'GET /api/recipes/4': { data: curry },
+    'GET /api/me/favorites?limit=100&page=1': page([]),
+    'PUT /api/recipes/4/favorite': () => response({ error: { message: 'Save failed.' } }, 503),
+  }, cook)
+  renderRecipe(4)
+  await userEvent.setup().click(await screen.findByRole('button', { name: 'Save recipe' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Save failed.')
+  expect(screen.getByRole('button', { name: 'Save recipe' })).toBeEnabled()
+})
+it('leaves celsius alone by default', () => {
+  expect(formatTemperature('Bake at 180C for 40 minutes.', 'C')).toBe('Bake at 180C for 40 minutes.')
+})
+it('converts fahrenheit rounded to the nearest five', () => {
+  expect(formatTemperature('Bake at 180C for 40 minutes.', 'F')).toBe('Bake at 355F for 40 minutes.')
+})
+it('applies the oven preference to API instructions', async () => {
+  localStorage.setItem('preferences', JSON.stringify({ oven: 'F' }))
+  mockApi({ 'GET /api/recipes/5': { data: cake } })
+  renderRecipe(5)
+  expect(await screen.findByText('Bake at 355F for 40 minutes.')).toBeInTheDocument()
 })

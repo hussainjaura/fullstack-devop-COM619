@@ -7,12 +7,11 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import CreateRecipe from '../pages/CreateRecipe.jsx'
 import { saveUserRecipe } from '../data/userRecipes.js'
+import { AuthContext } from '../lib/auth.js'
 
 // the lab turns auth off in tests by faking a logged in session:
-// we do the same thing by faking getCurrentUser so someone is always logged in:
-vi.mock('../data/auth.js', () => ({
-  getCurrentUser: () => ({ name: 'Hussain', email: 'hussain@example.com', bio: '' }),
-}))
+// we do the same thing by giving the page a fake auth context so someone is always logged in:
+const auth = { user: { id: 'test-user', name: 'Hussain' }, loading: false, error: null }
 
 // saveUserRecipe is going to be the POST to the API later on:
 // so we swap it for a mock, nothing goes in localStorage and we can see what it got called with:
@@ -24,11 +23,13 @@ vi.mock('../data/userRecipes.js', () => ({
 function renderCreateRecipe() {
   render(
     <MemoryRouter initialEntries={['/recipes/new']}>
-      <Routes>
-        <Route path="/recipes/new" element={<CreateRecipe />} />
-        {/* fake recipe page so we can check where it went after saving: */}
-        <Route path="/recipes/:id" element={<p>Recipe page</p>} />
-      </Routes>
+      <AuthContext.Provider value={auth}>
+        <Routes>
+          <Route path="/recipes/new" element={<CreateRecipe />} />
+          {/* fake recipe page so we can check where it went after saving: */}
+          <Route path="/recipes/:id" element={<p>Recipe page</p>} />
+        </Routes>
+      </AuthContext.Provider>
     </MemoryRouter>
   )
 }

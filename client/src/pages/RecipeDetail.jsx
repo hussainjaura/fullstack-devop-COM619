@@ -1,62 +1,91 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import FavouriteButton from '../components/FavouriteButton.jsx'
 import LikeButton from '../components/LikeButton.jsx'
 import Comments from '../components/Comments.jsx'
 import { thumbColour } from '../data/thumbColours.js'
-import { getAllRecipes, deleteUserRecipe } from '../data/userRecipes.js'
 import { getComments } from '../data/comments.js'
 import { getPreferences, formatTemperature } from '../data/preferences.js'
+import { useApi } from '../lib/useApi.js'
+import { useAuth } from '../lib/auth.js'
+import { api, isRecipeSaved } from '../lib/api.js'
 
-// splits "200g spaghetti" into "200g" and "spaghetti" so the amount gets its own bold column like figma;
-// anything without a number at the start just has an empty amount:
-function splitIngredient(item) {
-  const match = item.match(/^([\d½¼¾/.]+\s?(?:g|kg|ml|L|tsp|tbsp|cups?|cloves?)?)\s+(.+)$/)
-  return match ? [match[1], match[2]] : ['', item]
+// save button that talks to the favourites api, only logged in users get this one:
+function FavoriteButton({ id }) {
+  const [saved, setSaved] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    isRecipeSaved(id, controller.signal).then(
+      value => { if (!controller.signal.aborted) setSaved(value) },
+      failure => { if (!controller.signal.aborted) setError(failure.message) },
+    )
+    return () => controller.abort()
+  }, [id])
+  async function toggle() {
+    setBusy(true)
+    setError(null)
+    try {
+      await api(`/recipes/${id}/favorite`, { method: saved ? 'DELETE' : 'PUT' })
+      setSaved(!saved)
+    } catch (failure) { setError(failure.message) }
+    finally { setBusy(false) }
+  }
+  return <div>
+    {error && <p role="alert">{error}</p>}
+    <button className="btn" disabled={busy || saved === null} onClick={toggle}>{saved === null ? 'Checking saved recipes…' : saved ? 'Unsave recipe' : 'Save recipe'}</button>
+  </div>
 }
 
-// scales the number at the start of an amount so "200g" for 4 becomes "100g" for 2;
+// scales the number at the start of an amount so "200 g" for 4 becomes "100 g" for 2;
 // rounds to one decimal place and leaves amounts like "½" alone because they have no plain number;
 function scaleAmount(amount, factor) {
   return amount.replace(/^\d+(\.\d+)?/, (num) => String(Math.round(Number(num) * factor * 10) / 10))
 }
 
-// this needs doing: fetch recipe from the API instead of placeholder data:
-// when the backend is done
+// the recipe comes from the api now instead of the placeholder data:
 function RecipeDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const recipe = getAllRecipes().find((r) => r.id === Number(id))
+  const { user, loading: authLoading } = useAuth()
+  const { data, loading, error } = useApi(`/recipes/${encodeURIComponent(id)}`)
   // kept here so the "3 comments" pill at the top changes when a comment is posted;
-  const [commentCount, setCommentCount] = useState(() => getComments(Number(id)).length)
-  // servings stepper on the ingredients card starts at what the recipe serves;
-  const startServings = recipe?.serves || null
-  const [servings, setServings] = useState(startServings)
+  const [commentCount, setCommentCount] = useState(() => getComments(id).length)
+  // null means nobody has pressed the stepper yet so it uses what the recipe serves:
+  const [servings, setServings] = useState(null)
 
-  if (!recipe) return <p>Recipe not found.</p>
+  if (loading) return <p role="status">Loading recipe…</p>
+  if (error) return <p role="alert">{error.message}</p>
 
-  // we are going to make the recipe page look like the figma one now;
-  // user recipes have a category and the placeholder ones have tags so use whichever is there;
-  const label = recipe.category || recipe.tags?.join(' · ')
+  const recipe = data.data
+  // the api sends a category for imported recipes and tags for the rest so use whichever is there:
+  const label = recipe.recipeCategory || recipe.tags?.join(' · ')
   const { oven } = getPreferences()
-  // only recipes made on the New recipe page have a visibility so those are "your" recipes;
-  const isMine = Boolean(recipe.visibility)
+  // servings stepper on the ingredients card starts at what the recipe serves;
+  const startServings = recipe.servings || null
+  const shownServings = servings ?? startServings
+  // it's your recipe if the author id matches the logged in user:
+  const isMine = Boolean(user && recipe.authorDetails?.id === user.id)
 
-  function handleDelete() {
+  async function handleDelete() {
     // asks first because it can't be undone;
     if (!window.confirm('Delete this recipe? This cannot be undone.')) return
-    deleteUserRecipe(recipe.id)
-    navigate('/profile')
+    try {
+      await api(`/recipes/${recipe.id}`, { method: 'DELETE' })
+      navigate('/profile')
+    } catch (failure) {
+      window.alert(failure.message)
+    }
   }
 
   return (
     <section className="recipe-detail">
       <Link to="/" className="back-link">← Back to recipes</Link>
 
-      {/* green bar at the top from figma so you know it is your recipe and who can see it; */}
+      {/* green bar at the top from figma so you know it is your recipe; */}
       {isMine && (
         <div className="owner-bar">
-          <span>Your recipe · {recipe.visibility === 'private' ? 'Private' : 'Public'}</span>
+          <span>Your recipe</span>
           <button type="button" className="btn btn-danger btn-small" onClick={handleDelete}>Delete</button>
         </div>
       )}
@@ -64,7 +93,7 @@ function RecipeDetail() {
       {/* photo on the left and the title and info on the right like in figma: */}
       <div className="detail-top">
         {/* same soft colour as its card on the home page: */}
-        <div className={`detail-banner thumb-${thumbColour(recipe.id)}`}>{recipe.title.charAt(0)}</div>
+        <div className={`detail-banner thumb-${thumbColour(recipe.id)}`}>{recipe.imageUrl ? <img className="detail-image" src={recipe.imageUrl} alt={recipe.title} /> : recipe.title.charAt(0)}</div>
         <div className="detail-info">
           {label && <p className="eyebrow">{label}</p>}
           <h1>{recipe.title}</h1>
@@ -73,7 +102,7 @@ function RecipeDetail() {
             <span className="avatar">{recipe.author.charAt(0)}</span>
             <span>by {recipe.author}</span>
           </div>
-          {/* only recipes made on the New recipe page have a description: */}
+          {/* only some recipes have a description: */}
           {recipe.description && <p>{recipe.description}</p>}
 
           {/* the three little boxes with time serves and difficulty: */}
@@ -84,7 +113,7 @@ function RecipeDetail() {
             </div>
             <div>
               <dt>Serves</dt>
-              <dd>{recipe.serves || '-'}</dd>
+              <dd>{recipe.servings ?? '-'}</dd>
             </div>
             <div>
               <dt>Difficulty</dt>
@@ -92,9 +121,10 @@ function RecipeDetail() {
             </div>
           </dl>
           {/* like, save and comments pills in a row under the stat boxes like figma; */}
+          {/* guests get a log in link instead of the save button: */}
           <div className="detail-actions">
             <LikeButton recipe={recipe} />
-            <FavouriteButton recipeId={recipe.id} />
+            {!authLoading && (user ? <FavoriteButton key={`${user.id}-${recipe.id}`} id={recipe.id} /> : <Link className="btn" to="/login" state={{ from: `/recipes/${recipe.id}` }}>Log in to save this recipe</Link>)}
             <a href="#comments" className="btn btn-outline pill">{commentCount} {commentCount === 1 ? 'comment' : 'comments'}</a>
           </div>
         </div>
@@ -113,23 +143,24 @@ function RecipeDetail() {
                 <button
                   type="button"
                   aria-label="Fewer servings"
-                  disabled={servings <= 1}
-                  onClick={() => setServings(servings - 1)}
+                  disabled={shownServings <= 1}
+                  onClick={() => setServings(shownServings - 1)}
                 >
                   −
                 </button>
-                <span aria-live="polite">{servings} {servings === 1 ? 'serving' : 'servings'}</span>
-                <button type="button" aria-label="More servings" onClick={() => setServings(servings + 1)}>+</button>
+                <span aria-live="polite">{shownServings} {shownServings === 1 ? 'serving' : 'servings'}</span>
+                <button type="button" aria-label="More servings" onClick={() => setServings(shownServings + 1)}>+</button>
               </div>
             )}
           </div>
           <ul>
-            {recipe.ingredients.map((item) => {
-              const [amount, name] = splitIngredient(item)
+            {/* the api gives quantity, unit and name separately so the amount is just the first two joined: */}
+            {recipe.ingredients.map((item, index) => {
+              const amount = [item.quantity, item.unit].filter(Boolean).join(' ')
               return (
-                <li key={item}>
-                  <strong>{startServings ? scaleAmount(amount, servings / startServings) : amount}</strong>
-                  <span>{name}</span>
+                <li key={index}>
+                  <strong>{startServings ? scaleAmount(amount, shownServings / startServings) : amount}</strong>
+                  <span>{item.name}</span>
                 </li>
               )
             })}
@@ -139,8 +170,8 @@ function RecipeDetail() {
           <h2>Method</h2>
           {/* each step is its own card with the number in a green circle: */}
           <ol className="method-steps">
-            {recipe.steps.map((step, index) => (
-              <li key={step} className="card">
+            {recipe.instructions.map((step, index) => (
+              <li key={index} className="card">
                 <span className="step-number">{index + 1}</span>
                 <p>{formatTemperature(step, oven)}</p>
               </li>

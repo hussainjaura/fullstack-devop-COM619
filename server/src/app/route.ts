@@ -12,7 +12,7 @@ export function GET() {
     endpoints: {
       health: "/api/health", recipes: "/api/recipes", register: "/api/auth/register",
       login: "/api/auth/login", logout: "/api/auth/logout", me: "/api/auth/me",
-      myRecipes: "/api/me/recipes", favorites: "/api/me/favorites"
+      myRecipes: "/api/me/recipes", favorites: "/api/me/favorites", like: "/api/recipes/{id}/like"
     }
   });
 }

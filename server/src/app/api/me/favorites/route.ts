@@ -14,5 +14,5 @@ export const runtime = "nodejs";
  */
 export const GET = endpoint(async (request: Request) => {
   const user = await requireUser(request);
-  return json(await listRecipes(request.url, { savedBy: user.id }));
+  return json(await listRecipes(request.url, { savedBy: user.id }, user.id));
 });

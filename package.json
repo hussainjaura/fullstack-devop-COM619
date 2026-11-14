@@ -1,0 +1,16 @@
+{
+  "name": "com619-app",
+  "private": true,
+  "scripts": {
+    "build": "npm --prefix server run build && npm --prefix client run build",
+    "start": "npm --prefix server run start",
+    "dev": "npm --prefix server run dev",
+    "db:migrate": "npm --prefix server run db:migrate",
+    "neon:env": "neon env pull --file server/.env.local"
+  },
+  "dependencies": {
+    "@neon/config": "^1.9.6",
+    "@neon/env": "^1.6.6",
+    "next": "^16.4.1"
+  }
+}

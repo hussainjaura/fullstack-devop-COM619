@@ -1,0 +1,23 @@
+import { useState } from 'react'
+import { useApi } from '../lib/useApi.js'
+import RecipeCard from './RecipeCard.jsx'
+
+export default function RecipeList({ endpoint, query = '', tag, maxTime, sort = 'newest', emptyMessage = 'No recipes yet.' }) {
+  const [page, setPage] = useState(1)
+  const params = new URLSearchParams({ page, limit: 20 })
+  if (query) params.set('q', query)
+  if (tag) params.set('tag', tag)
+  if (maxTime !== undefined) params.set('maxTime', maxTime)
+  if (sort !== 'newest') params.set('sort', sort)
+  const { data, loading, error } = useApi(`${endpoint}?${params}`)
+  if (loading) return <p role="status">Loading recipes…</p>
+  if (error) return <p role="alert">{error.message}</p>
+  return <>
+    {data.data.length ? <div className="recipe-grid">{data.data.map(recipe => <RecipeCard key={recipe.id} recipe={recipe} />)}</div> : <p className="meta">{query ? `No recipes match "${query}".` : emptyMessage}</p>}
+    {data.pagination.totalPages > 1 && <nav className="pagination" aria-label="Recipe pages">
+      <button className="btn" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
+      <span>Page {page} of {data.pagination.totalPages}</span>
+      <button className="btn" disabled={page >= data.pagination.totalPages} onClick={() => setPage(page + 1)}>Next</button>
+    </nav>}
+  </>
+}

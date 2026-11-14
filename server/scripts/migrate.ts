@@ -15,8 +15,10 @@ for (const file of [".env.local", ".env"]) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
 }
-if (!process.env.DATABASE_URL) throw new Error("Set DATABASE_URL before running migrations.");
-const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+// Session-level advisory locks require a direct connection, not Neon's transaction pooler.
+const migrationUrl = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
+if (!migrationUrl) throw new Error("Set DATABASE_URL_UNPOOLED or DATABASE_URL before running migrations.");
+const client = new pg.Client({ connectionString: migrationUrl });
 try {
   await client.connect();
   // A session-level lock serializes migration runners; closing this client releases it even on failure.

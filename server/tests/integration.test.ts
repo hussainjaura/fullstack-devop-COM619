@@ -228,6 +228,43 @@ test("PostgreSQL-backed account, recipe and saved-recipe lifecycle", async t => 
     assert.doesNotMatch(errorText, /stack|node_modules|\.ts:\d+|SELECT .* FROM/i);
   });
 
+  await t.test("likes are authenticated, retryable, isolated and visible in recipe responses", async () => {
+    const path = `/api/recipes/${recipeId}/like`;
+    const detail = async (cookie?: string) => (await (await api(`/api/recipes/${recipeId}`, "GET", undefined, cookie)).json()).data;
+    assert.equal((await detail()).likeCount, 0);
+    assert.equal((await detail()).likedByMe, false);
+    for (const method of ["PUT", "DELETE"]) {
+      assert.equal((await api(path, method)).status, 401);
+      assert.equal((await api("/api/recipes/invalid/like", method, undefined, readerCookie)).status, 400);
+      assert.equal((await api(`/api/recipes/${randomUUID()}/like`, method, undefined, readerCookie)).status, 404);
+      assert.equal((await api("/api/recipes/9223372036854775807/like", method, undefined, readerCookie)).status, 404);
+    }
+    const concurrent = await Promise.all(Array.from({ length: 5 }, () => api(path, "PUT", undefined, readerCookie)));
+    assert.ok(concurrent.every(response => response.status === 204));
+    assert.equal((await detail()).likeCount, 1);
+    assert.equal((await detail()).likedByMe, false);
+    assert.equal((await detail(readerCookie)).likedByMe, true);
+    assert.equal((await detail(authorCookie)).likedByMe, false);
+    assert.equal((await api(`/api/recipes/${recipeUuid}/like`, "PUT", undefined, authorCookie)).status, 204);
+    assert.equal((await detail()).likeCount, 2);
+    const list = (await (await api(`/api/recipes?authorId=${authorId}`, "GET", undefined, readerCookie)).json()).data;
+    assert.equal(list.find((recipe: { id: string }) => recipe.id === recipeId).likedByMe, true);
+    assert.equal(list.find((recipe: { id: string }) => recipe.id === recipeId).likeCount, 2);
+    const own = (await (await api("/api/me/recipes", "GET", undefined, authorCookie)).json()).data;
+    assert.equal(own.find((recipe: { id: string }) => recipe.id === recipeId).likedByMe, true);
+    assert.equal((await (await api("/api/me/favorites", "GET", undefined, readerCookie)).json()).pagination.total, 0);
+    for (let attempt = 0; attempt < 2; attempt++) assert.equal((await api(path, "DELETE", undefined, readerCookie)).status, 204);
+    assert.equal((await detail(readerCookie)).likedByMe, false);
+    assert.equal((await detail(authorCookie)).likedByMe, true);
+    assert.equal((await detail()).likeCount, 1);
+    const patched = await api(`/api/recipes/${recipeId}`, "PATCH", { servings: 3 }, authorCookie);
+    assert.equal((await patched.json()).data.likedByMe, true);
+    assert.equal((await detail(`recipe_session=${"f".repeat(64)}`)).likedByMe, false);
+    assert.equal((await api(path, "PUT", undefined, `recipe_session=${"f".repeat(64)}`)).status, 401);
+    const blocked = await fetch(new URL(path, base), { method: "PUT", headers: { Origin: "https://untrusted.example", Cookie: readerCookie } });
+    assert.equal(blocked.status, 403);
+  });
+
   /** Exercises retryable favorites and cascade deletion; removes the recipe and rejects on failure. */
   await t.test("favorites are idempotent, private and cascade on recipe deletion", async () => {
     assert.equal((await api(`/api/recipes/${recipeId}/favorite`, "PUT")).status, 401);
@@ -252,6 +289,7 @@ test("PostgreSQL-backed account, recipe and saved-recipe lifecycle", async t => 
     assert.equal(account.status, 201, await account.clone().text());
     const cascadeUser = (await account.json()).data;
     const cascadeCookie = account.headers.get("set-cookie")!.split(";")[0];
+    assert.equal((await api(`/api/recipes/${recipeId}/like`, "PUT", undefined, cascadeCookie)).status, 204);
     assert.equal((await api(`/api/recipes/${recipeId}/favorite`, "PUT", undefined, cascadeCookie)).status, 204);
     const beforeDelete = await pool.query<{ sessions: number; favorites: number }>(`SELECT
       (SELECT count(*)::int FROM sessions WHERE user_id = $1) AS sessions,
@@ -259,6 +297,7 @@ test("PostgreSQL-backed account, recipe and saved-recipe lifecycle", async t => 
     assert.equal(beforeDelete.rows[0].sessions, 1);
     assert.equal(beforeDelete.rows[0].favorites, 1);
     await pool.query("DELETE FROM users WHERE id = $1", [cascadeUser.id]);
+    assert.equal((await pool.query("SELECT 1 FROM recipe_likes WHERE user_id = $1", [cascadeUser.id])).rowCount, 0);
     const afterDelete = await pool.query<{ sessions: number; favorites: number }>(`SELECT
       (SELECT count(*)::int FROM sessions WHERE user_id = $1) AS sessions,
       (SELECT count(*)::int FROM favorites WHERE user_id = $1) AS favorites`, [cascadeUser.id]);
@@ -266,6 +305,7 @@ test("PostgreSQL-backed account, recipe and saved-recipe lifecycle", async t => 
     assert.equal(afterDelete.rows[0].favorites, 0);
 
     assert.equal((await api(`/api/recipes/${recipeId}`, "DELETE", undefined, authorCookie)).status, 204);
+    assert.equal((await pool.query("SELECT 1 FROM recipe_likes WHERE recipe_id = $1", [recipeUuid])).rowCount, 0);
     assert.equal((await api(`/api/recipes/${recipeId}`)).status, 404);
     assert.equal((await (await api("/api/me/favorites", "GET", undefined, readerCookie)).json()).pagination.total, 0);
     assert.equal((await api(`/api/recipes/${recipeId}/favorite`, "PUT", undefined, readerCookie)).status, 404);
@@ -299,7 +339,7 @@ test("PostgreSQL-backed account, recipe and saved-recipe lifecycle", async t => 
 
   await t.test("database constraints, migration history, numeric IDs and root API index", async () => {
     const migrations = await pool.query<{ name: string; checksum: string }>("SELECT name, checksum FROM schema_migrations ORDER BY name");
-    assert.deepEqual(migrations.rows.map(row => row.name), ["001_initial.sql", "002_recipe_public_ids.sql"]);
+    assert.deepEqual(migrations.rows.map(row => row.name), ["001_initial.sql", "002_recipe_public_ids.sql", "003_import_foodcom_recipes.sql", "004_recipe_likes.sql"]);
     assert.ok(migrations.rows.every(row => /^[a-f0-9]{64}$/.test(row.checksum)));
     const ids = await pool.query<{ count: number; unique_count: number }>("SELECT count(*)::int AS count, count(DISTINCT public_id)::int AS unique_count FROM recipes");
     assert.equal(ids.rows[0].count, ids.rows[0].unique_count);
@@ -331,14 +371,14 @@ test("PostgreSQL-backed account, recipe and saved-recipe lifecycle", async t => 
         to_regclass('public.schema_migrations')::text AS migration_table`);
       assert.equal(state.rows[0].users_table, null, "migration database must be empty");
       assert.equal(state.rows[0].migration_table, null, "migration database must be empty");
-      const env = { ...process.env, DATABASE_URL: freshDatabase };
+      const env = { ...process.env, DATABASE_URL: freshDatabase, DATABASE_URL_UNPOOLED: freshDatabase };
       const run = () => execFileSync(process.execPath, ["--experimental-strip-types", "scripts/migrate.ts"], {
         cwd: process.cwd(), env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]
       });
       assert.match(run(), /Applied 001_initial\.sql/);
       assert.match(run(), /Database is up to date/);
       const migrations = await freshPool.query<{ name: string }>("SELECT name FROM schema_migrations ORDER BY name");
-      assert.deepEqual(migrations.rows.map(row => row.name), ["001_initial.sql", "002_recipe_public_ids.sql"]);
+      assert.deepEqual(migrations.rows.map(row => row.name), ["001_initial.sql", "002_recipe_public_ids.sql", "003_import_foodcom_recipes.sql", "004_recipe_likes.sql"]);
       const publicId = await freshPool.query<{ is_identity: string }>(`SELECT is_identity FROM information_schema.columns
         WHERE table_schema = 'public' AND table_name = 'recipes' AND column_name = 'public_id'`);
       assert.equal(publicId.rows[0].is_identity, "YES");
@@ -356,7 +396,8 @@ test("PostgreSQL-backed account, recipe and saved-recipe lifecycle", async t => 
   });
 
   await t.test("migration reruns are a no-op and checksum mismatches fail", async () => {
-    const env = { ...process.env, DATABASE_URL: database };
+    // Override both URLs so a local Neon production URL cannot leak into test migrations.
+    const env = { ...process.env, DATABASE_URL: database, DATABASE_URL_UNPOOLED: database };
     const runMigration = () => execFileSync(process.execPath, ["--experimental-strip-types", "scripts/migrate.ts"], {
       cwd: process.cwd(), env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]
     });
@@ -381,7 +422,7 @@ test("PostgreSQL-backed account, recipe and saved-recipe lifecycle", async t => 
     const lockClient = await pool.connect();
     await lockClient.query("SELECT pg_advisory_lock(6192026)");
     const child = spawn(process.execPath, ["--experimental-strip-types", "scripts/migrate.ts"], {
-      cwd: process.cwd(), env: { ...process.env, DATABASE_URL: database }, stdio: ["ignore", "pipe", "pipe"]
+      cwd: process.cwd(), env: { ...process.env, DATABASE_URL: database, DATABASE_URL_UNPOOLED: database }, stdio: ["ignore", "pipe", "pipe"]
     });
     let childOutput = "";
     child.stdout.setEncoding("utf8").on("data", chunk => { childOutput += chunk; });
@@ -436,7 +477,7 @@ test("PostgreSQL-backed account, recipe and saved-recipe lifecycle", async t => 
     await pool.query("INSERT INTO auth_rate_limits (key, attempts, reset_at) VALUES ($1, 1, now() - interval '1 minute'), ($2, 1, now() + interval '1 hour')", [expiredLimitKey, activeLimitKey]);
     try {
       const result = execFileSync(process.execPath, ["--experimental-strip-types", "scripts/cleanup.ts"], {
-        cwd: process.cwd(), env: { ...process.env, DATABASE_URL: database }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]
+        cwd: process.cwd(), env: { ...process.env, DATABASE_URL: database, DATABASE_URL_UNPOOLED: database }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]
       });
       assert.match(result, /Removed/);
       assert.equal((await pool.query("SELECT 1 FROM sessions WHERE token_hash = $1", [expiredTokenHash])).rowCount, 0);

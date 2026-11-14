@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getCurrentUser } from '../data/auth.js'
+import { useAuth } from '../lib/auth.js'
 import { getComments, addComment, deleteComment } from '../data/comments.js'
 
 // shows 2 days ago style times like the figma comments:
@@ -17,7 +17,9 @@ function timeAgo(iso) {
 // comments section at the bottom of the recipe page:
 // guests can read them but have to log in to post one:
 function Comments({ recipeId, onCountChange }) {
-  const user = getCurrentUser()
+  // logged in user comes from the api session now:
+  // the comments themselves are still in localStorage until there is a comments endpoint:
+  const { user } = useAuth()
   const [comments, setComments] = useState(() => getComments(recipeId))
   const [text, setText] = useState('')
 

@@ -3,7 +3,7 @@
  * Persistence rules shared by public recipe browsing, author actions, and private saved lists.
  */
 import { randomUUID } from "node:crypto";
-import { query } from "./db";
+import { query, transaction } from "./db";
 import { ApiError } from "./errors";
 import { listParams, type RecipeInput } from "./validation";
 
@@ -16,6 +16,12 @@ const summaryColumns = `r.public_id::double precision AS id, r.id AS uuid, r.tit
   r.source_dataset AS "sourceDataset", r.source_recipe_id AS "sourceRecipeId",
   r.source_category AS "recipeCategory", r.source_rating AS rating, r.source_review_count AS "reviewCount",
   r.source_published_at AS "sourcePublishedAt", r.source_yield AS "recipeYield"`;
+
+/** viewerParameter is an internally generated SQL placeholder, never client input. */
+function likeColumns(viewerParameter: string) {
+  return `(SELECT count(*)::int FROM recipe_likes l WHERE l.recipe_id = r.id) AS "likeCount",
+    EXISTS (SELECT 1 FROM recipe_likes l WHERE l.recipe_id = r.id AND l.user_id = ${viewerParameter}::uuid) AS "likedByMe"`;
+}
 
 // Public camelCase fields map to an allowlist of database identifiers for PATCH.
 const columns: Record<keyof RecipeInput, string> = {
@@ -30,10 +36,10 @@ const columns: Record<keyof RecipeInput, string> = {
  * @returns The full public recipe; reads only.
  * @throws {ApiError} 404 if absent; database failures propagate.
  */
-export async function getRecipe(id: string) {
+export async function getRecipe(id: string, viewerId?: string) {
   const databaseId = await resolveRecipeUuid(id);
-  const result = await query(`SELECT ${summaryColumns}, r.ingredients, r.instructions, r.source_data AS "sourceData"
-    FROM recipes r JOIN users u ON u.id = r.author_id WHERE r.id = $1`, [databaseId]);
+  const result = await query(`SELECT ${summaryColumns}, ${likeColumns("$2")}, r.ingredients, r.instructions, r.source_data AS "sourceData"
+    FROM recipes r JOIN users u ON u.id = r.author_id WHERE r.id = $1`, [databaseId, viewerId ?? null]);
   if (!result.rows[0]) throw new ApiError(404, "NOT_FOUND", "Recipe not found.");
   return result.rows[0];
 }
@@ -53,7 +59,7 @@ async function resolveRecipeUuid(id: string): Promise<string> {
  * @returns Recipe summaries and counts from one database snapshot.
  * @throws {ApiError} 400 for invalid filters; database failures propagate.
  */
-export async function listRecipes(url: string, scope?: { authorId?: string; savedBy?: string }) {
+export async function listRecipes(url: string, scope?: { authorId?: string; savedBy?: string }, viewerId?: string) {
   const params = listParams(url);
   const where: string[] = [];
   const values: unknown[] = [];
@@ -75,16 +81,20 @@ export async function listRecipes(url: string, scope?: { authorId?: string; save
   if (scope?.authorId) add("r.author_id = ?", scope.authorId);
   if (scope?.savedBy) add("EXISTS (SELECT 1 FROM favorites f WHERE f.recipe_id = r.id AND f.user_id = ?)", scope.savedBy);
   const filter = where.length ? `WHERE ${where.join(" AND ")}` : "";
+  // Fixed SQL fragments only; sort the complete result before applying pagination.
+  const order = params.sort === "quickest"
+    ? "r.prep_minutes + r.cook_minutes ASC, r.created_at DESC, r.id DESC"
+    : "r.created_at DESC, r.id DESC";
   // One statement gives the count and page a consistent database snapshot, including empty pages.
   const result = await query<{ data: unknown[]; total: number }>(`
     SELECT
       (SELECT count(*)::int FROM recipes r ${filter}) AS total,
       COALESCE((SELECT json_agg(page) FROM (
-        SELECT ${summaryColumns} FROM recipes r JOIN users u ON u.id = r.author_id
-        ${filter} ORDER BY r.created_at DESC, r.id DESC
+        SELECT ${summaryColumns}, ${likeColumns(`$${values.length + 3}`)} FROM recipes r JOIN users u ON u.id = r.author_id
+        ${filter} ORDER BY ${order}
         LIMIT $${values.length + 1} OFFSET $${values.length + 2}
       ) page), '[]'::json) AS data
-  `, [...values, params.limit, (params.page - 1) * params.limit]);
+  `, [...values, params.limit, (params.page - 1) * params.limit, viewerId ?? null]);
   return {
     data: result.rows[0].data,
     pagination: { page: params.page, limit: params.limit, total: result.rows[0].total, totalPages: Math.ceil(result.rows[0].total / params.limit) }
@@ -105,7 +115,7 @@ export async function createRecipe(authorId: string, input: RecipeInput) {
     VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12)`,
   [id, authorId, input.title, input.description, JSON.stringify(input.ingredients), input.instructions,
     input.prepMinutes, input.cookMinutes, input.servings, input.difficulty, input.tags, input.imageUrl]);
-  return getRecipe(id);
+  return getRecipe(id, authorId);
 }
 
 /**
@@ -126,7 +136,7 @@ export async function updateRecipe(id: string, authorId: string, input: Partial<
     WHERE id = $${values.length + 1} AND author_id = $${values.length + 2} RETURNING id`, [...values, databaseId, authorId]);
   if (!result.rowCount) throw new ApiError(404, "NOT_FOUND", "Recipe not found or you do not own it.");
   // TODO: Use a transaction or RETURNING projection if the response must reflect exactly this write.
-  return getRecipe(databaseId);
+  return getRecipe(databaseId, authorId);
 }
 
 /**
@@ -175,4 +185,21 @@ export async function saveRecipe(id: string, userId: string) {
 export async function unsaveRecipe(id: string, userId: string) {
   const databaseId = await resolveRecipeUuid(id);
   await query("DELETE FROM favorites WHERE user_id = $1 AND recipe_id = $2", [userId, databaseId]);
+}
+
+/** Authenticated callers can set only their own like. Repeated operations are safe.
+ * A key-share lock prevents recipe deletion between checking existence and writing.
+ * Both methods return 404 for missing recipes, whether addressed by numeric ID or UUID.
+ */
+export async function setRecipeLike(id: string, userId: string, liked: boolean): Promise<void> {
+  const databaseId = await resolveRecipeUuid(id);
+  await transaction(async client => {
+    const exists = await client.query("SELECT id FROM recipes WHERE id = $1 FOR KEY SHARE", [databaseId]);
+    if (!exists.rowCount) throw new ApiError(404, "NOT_FOUND", "Recipe not found.");
+    if (liked) {
+      await client.query("INSERT INTO recipe_likes (user_id, recipe_id) VALUES ($1, $2) ON CONFLICT (user_id, recipe_id) DO NOTHING", [userId, databaseId]);
+    } else {
+      await client.query("DELETE FROM recipe_likes WHERE user_id = $1 AND recipe_id = $2", [userId, databaseId]);
+    }
+  });
 }

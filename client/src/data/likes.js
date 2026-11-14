@@ -24,5 +24,7 @@ export function toggleLike(id) {
 
 // the starting count plus one if you have liked it, user recipes start at 0:
 export function likeCount(recipe) {
+  // recipes from the api already have the real count so just use that:
+  if (recipe.likeCount !== undefined) return recipe.likeCount
   return (recipe.likes || 0) + (isLiked(recipe.id) ? 1 : 0)
 }

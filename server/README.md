@@ -2,7 +2,24 @@
 
 A REST API built with **Node.js, Next.js App Router, TypeScript, and PostgreSQL**. PostgreSQL stores all application data. The `pg` package is its connection driver; React and React DOM are required Next.js dependencies. There is no additional web framework, ORM, authentication service, or frontend.
 
-Features: account registration/login/logout, revocable sessions, public recipe browsing and full-text search, author-only recipe editing/deletion, private saved recipes, validation, pagination, and versioned SQL migrations.
+Features: account registration/login/logout, revocable sessions, public recipe browsing and full-text search, author-only recipe editing/deletion, private saved recipes, public like counts with personalised like state, validation, pagination, and versioned SQL migrations.
+
+## Recipe likes
+
+Apply pending migrations with `npm run db:migrate` before running the updated API. Migration `004_recipe_likes.sql` adds the likes table without changing existing migrations or saved favourites.
+
+| Method and path | Behaviour |
+| --- | --- |
+| `PUT /api/recipes/{id}/like` | Requires a session; adds the current user's like. Returns `204`, including repeat requests. |
+| `DELETE /api/recipes/{id}/like` | Requires a session; removes only the current user's like. Returns `204`, including an already-unliked recipe. |
+
+Both accept numeric recipe IDs or legacy UUIDs and need no request body. Both return `401` without a valid session, `400` for malformed IDs, and `404` for a missing recipe. Existing same-origin write protection also applies. Authors may like their own recipes.
+
+Recipe detail, public lists, private recipe/favourite lists, and create/update responses include `likeCount` (number) and `likedByMe` (boolean). Public reads remain available anonymously; absent, invalid or expired sessions produce `likedByMe: false`. Valid sessions personalise that field. Database errors are not treated as anonymous sessions. Responses use the existing `no-store` cache policy.
+
+Likes and favourites are independent. The database prevents duplicate likes, removes likes when their user or recipe is deleted, and computes counts from stored rows. Concurrent duplicate likes cannot inflate the count; simultaneous like/unlike requests have no guaranteed ordering, so clients should serialise changes for the same recipe.
+
+See [the ERD and SQL review](docs/recipe-likes.md). Integration coverage in `tests/integration.test.ts` includes authentication, concurrent repeats, public/personalised results, user isolation, numeric/UUID IDs, origin checks, and cascade deletion.
 
 This README covers the backend: how to run it, how requests reach PostgreSQL, what each source file owns, and how to test it. The API returns JSON and has no user interface. MongoDB is not used in this implementation.
 
@@ -30,6 +47,7 @@ Authentication answers **who is making the request**. Ownership checks answer **
 | `sessions` | Associates a hashed random token with a user and an expiry time. Deleting a session revokes access immediately. |
 | `recipes` | Stores public recipe content and its author. Ingredients use JSONB for structured quantities/units; instructions and tags use PostgreSQL arrays. |
 | `favorites` | Connects users to saved recipes. The combined user/recipe primary key prevents duplicate saves. |
+| `recipe_likes` | Connects users to liked recipes. The combined user/recipe primary key prevents duplicate likes; counts are public. |
 | `auth_rate_limits` | Shares login and registration attempt counts across backend instances. |
 | `schema_migrations` | Records applied migration filenames and checksums; created by the migration runner. |
 
@@ -204,11 +222,12 @@ GET /api/recipes?q=tomato+pasta&tag=vegetarian&difficulty=easy&maxTime=30&page=1
 | `tag` | Exact tag match, normalized to lowercase |
 | `difficulty` | `easy`, `medium`, or `hard` |
 | `maxTime` | Maximum prep + cook time in minutes, including zero |
+| `sort` | `newest` (default) or `quickest` (lowest prep + cook time first) |
 | `authorId` | Author UUID |
 | `page` | 1–100,000; default 1 |
 | `limit` | 1–100; default 20 |
 
-Filters combine with AND. Results are ordered newest first, with ID as a stable tie-breaker. Full-text search matches word forms, not arbitrary substrings. Lists return client-ready summaries containing `id`, `title`, `time`, `difficulty`, and `author`; fetch an individual recipe for ingredients and instructions. The same filters are available for `/api/me/recipes` and `/api/me/favorites`; saved recipes are also ordered by recipe creation date.
+Filters combine with AND. Results default to newest first, with ID as a stable tie-breaker. Quickest sorting orders by total cooking time, then creation date and ID descending for stable ties. Sorting happens before pagination. Full-text search matches word forms, not arbitrary substrings. Lists return client-ready summaries containing `id`, `title`, `time`, `difficulty`, and `author`; fetch an individual recipe for ingredients and instructions. The same filters and sorting are available for `/api/me/recipes` and `/api/me/favorites`.
 
 ```json
 {

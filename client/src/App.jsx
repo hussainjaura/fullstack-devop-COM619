@@ -7,10 +7,11 @@ import Login from './pages/Login.jsx'
 import Signup from './pages/Signup.jsx'
 import Profile from './pages/Profile.jsx'
 import CreateRecipe from './pages/CreateRecipe.jsx'
+import AuthProvider from './components/AuthProvider.jsx'
 
 function App() {
   return (
-    <>
+    <AuthProvider>
       <Header />
       <main className="container">
         <Routes>
@@ -36,7 +37,7 @@ function App() {
       </footer>
       {/* shows the bottom bar on phones like figma; */}
       <BottomNav />
-    </>
+    </AuthProvider>
   )
 }
 
