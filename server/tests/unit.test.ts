@@ -11,6 +11,31 @@ import { assertSameOrigin, endpoint, MAX_BODY_BYTES, readJson } from "../src/lib
 import { ApiError } from "../src/lib/errors";
 import { csvRecords, mapRecipeRow, parseRVector } from "../src/lib/recipe-import";
 import { Readable } from "node:stream";
+import { optionalUser } from "../src/lib/auth";
+import { Pool } from "pg";
+
+test("public recipe authentication accepts anonymous and malformed-cookie visitors", async () => {
+  for (const cookie of ["", "recipe_session=invalid", "unrelated=value"]) {
+    assert.equal(await optionalUser(new Request("http://localhost/api/recipes", { headers: { Cookie: cookie } })), null);
+  }
+});
+
+test("optional authentication preserves viewer identity, ignores expired sessions and propagates outages", async t => {
+  const shared = globalThis as typeof globalThis & { recipePool?: Pool };
+  const previous = shared.recipePool;
+  const pool = new Pool();
+  shared.recipePool = pool;
+  t.after(async () => { shared.recipePool = previous; await pool.end(); });
+  const user = { id: "11111111-1111-4111-8111-111111111111", name: "Reader", email: "reader@example.com", createdAt: new Date() };
+  const request = new Request("http://localhost/api/recipes", { headers: { Cookie: `recipe_session=${"a".repeat(64)}` } });
+  const lookup = t.mock.method(pool, "query", async () => ({ rows: [user] }));
+  assert.deepEqual(await optionalUser(request), { ...user, username: "Reader" });
+  lookup.mock.mockImplementation(async () => ({ rows: [] }));
+  assert.equal(await optionalUser(request), null);
+  const outage = new Error("Database unavailable");
+  lookup.mock.mockImplementation(async () => { throw outage; });
+  await assert.rejects(optionalUser(request), error => error === outage);
+});
 
 // Whitespace and duplicate tag casing intentionally exercise normalization rather than ideal input only.
 const recipe = {
@@ -226,4 +251,33 @@ test("unexpected endpoint errors become generic 500 responses without internals"
   assert.match(body, /INTERNAL_ERROR/);
   assert.match(body, /An unexpected error occurred\./);
   assert.doesNotMatch(body, /private SQL password|stack detail|at .*\.test\.js/);
+});
+
+
+test("recipe sorting accepts only supported modes", () => {
+  assert.equal(listParams("http://local/recipes").sort, "newest");
+  assert.equal(listParams("http://local/recipes?sort=quickest").sort, "quickest");
+  assert.equal(listParams("http://local/recipes?sort=newest").sort, "newest");
+  for (const value of ["", "title", "quickest&sort=newest", "created_at%20DESC"]) {
+    assert.throws(() => listParams("http://local/recipes?sort=" + value), ApiError);
+  }
+});
+
+test("recipe list orders before pagination and binds combined filters", async t => {
+  const { listRecipes } = await import("../src/lib/recipes");
+  const shared = globalThis as typeof globalThis & { recipePool?: Pool };
+  const previous = shared.recipePool;
+  const pool = new Pool();
+  shared.recipePool = pool;
+  t.after(async () => { shared.recipePool = previous; await pool.end(); });
+  const statements: { sql: string; values: unknown[] }[] = [];
+  t.mock.method(pool, "query", async (sql: string, values: unknown[]) => {
+    statements.push({ sql, values });
+    return { rows: [{ data: [], total: 0 }] };
+  });
+  await listRecipes("http://local/recipes?sort=quickest&q=curry&tag=vegetarian&maxTime=30&page=2&limit=10");
+  assert.match(statements[0].sql, /ORDER BY r.prep_minutes \+ r.cook_minutes ASC, r.created_at DESC, r.id DESC\s+LIMIT/);
+  assert.deepEqual(statements[0].values, ["curry", "vegetarian", 30, 10, 10, null]);
+  await listRecipes("http://local/recipes");
+  assert.match(statements[1].sql, /ORDER BY r.created_at DESC, r.id DESC\s+LIMIT/);
 });

@@ -6,16 +6,42 @@ import userEvent from '@testing-library/user-event'
 // the page uses useNavigate for Cancel and Save, so it needs a router:
 import { MemoryRouter } from 'react-router-dom'
 import CreateRecipe from '../pages/CreateRecipe.jsx'
+import { AuthContext } from '../lib/auth.js'
 
-function renderCreateRecipe() {
+function renderCreateRecipe(auth = { user: { id: 'test-user', name: 'Test Cook' }, loading: false, error: null }) {
   render(
     <MemoryRouter>
-      <CreateRecipe />
+      <AuthContext.Provider value={auth}>
+        <CreateRecipe />
+      </AuthContext.Provider>
     </MemoryRouter>
   )
 }
 
 describe('Create recipe page', () => {
+  it('blocks guests even with a stale local-storage user', () => {
+    localStorage.setItem('currentUser', JSON.stringify({ name: 'Old user' }))
+    try {
+      renderCreateRecipe({ user: null, loading: false, error: null })
+      expect(screen.queryByRole('button', { name: 'Save recipe' })).not.toBeInTheDocument()
+      expect(screen.getByRole('alert')).toHaveTextContent('401')
+    } finally {
+      localStorage.removeItem('currentUser')
+    }
+  })
+
+  it('hides the form while the session is being checked', () => {
+    renderCreateRecipe({ user: null, loading: true, error: null })
+    expect(screen.queryByRole('button', { name: 'Save recipe' })).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Checking your session')
+  })
+
+  it('hides the form when checking the session fails', () => {
+    renderCreateRecipe({ user: null, loading: false, error: 'Unable to check session.' })
+    expect(screen.queryByRole('button', { name: 'Save recipe' })).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Unable to check session.')
+  })
+
   it('renders the form sections and buttons', () => {
     // ARRANGE
     renderCreateRecipe()

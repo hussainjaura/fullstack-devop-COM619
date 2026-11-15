@@ -1,50 +1,38 @@
-// tests for the recipe page after making it look like the figma design;
-// the page reads the id from the url so the router gets a starting url;
-
-import { render, screen, within } from '@testing-library/react'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { screen, within } from '@testing-library/react'
+import { Routes, Route } from 'react-router-dom'
 import RecipeDetail from '../pages/RecipeDetail.jsx'
+import { mockApi, renderPage, curry, response } from './helpers.jsx'
 
-// same route as in App.jsx so useParams gets the id;
-function renderRecipe(id) {
-  render(
-    <MemoryRouter initialEntries={[`/recipes/${id}`]}>
-      <Routes>
-        <Route path="/recipes/:id" element={<RecipeDetail />} />
-      </Routes>
-    </MemoryRouter>
-  )
+function renderRecipe(id = 4) {
+  mockApi({
+    'GET /api/recipes/4': { data: curry },
+    'GET /api/recipes/999': () => response({ error: { message: 'Recipe not found.' } }, 404),
+  })
+  renderPage(<Routes><Route path="/recipes/:id" element={<RecipeDetail />} /></Routes>, ['/recipes/' + id])
 }
-
-describe('Recipe detail page', () => {
-  it('shows the title and the author', () => {
-    renderRecipe(4)
-
-    expect(screen.getByRole('heading', { level: 1, name: 'Chickpea Curry' })).toBeInTheDocument()
-    expect(screen.getByText('by Ravi')).toBeInTheDocument()
-  })
-
-  it('shows time serves and difficulty in the stat boxes', () => {
-    renderRecipe(4)
-
-    // each box is a dt and dd pair so check the value next to each label;
-    expect(screen.getByText('Total time').nextSibling).toHaveTextContent('35 mins')
-    expect(screen.getByText('Serves').nextSibling).toHaveTextContent('4')
-    expect(screen.getByText('Difficulty').nextSibling).toHaveTextContent('Easy')
-  })
-
-  it('numbers every method step', () => {
-    renderRecipe(4)
-
-    // the chickpea curry has 4 steps so there should be 4 cards in the method list;
-    const method = screen.getAllByRole('list')[1]
-    expect(within(method).getAllByRole('listitem')).toHaveLength(4)
-    expect(within(method).getByText('4')).toBeInTheDocument()
-  })
-
-  it('shows a message for a recipe that does not exist', () => {
-    renderRecipe(999)
-
-    expect(screen.getByText('Recipe not found.')).toBeInTheDocument()
-  })
+it('shows API title, author, time, servings and difficulty', async () => {
+  renderRecipe()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Chickpea Curry' })).toBeInTheDocument()
+  expect(screen.getByText('by Ravi')).toBeInTheDocument()
+  expect(screen.getByText('Total time').nextSibling).toHaveTextContent('35 mins')
+  expect(screen.getByText('Serves').nextSibling).toHaveTextContent('4')
+  expect(screen.getByText('Difficulty').nextSibling).toHaveTextContent('Easy')
+})
+it('renders structured ingredients and numbered API instructions', async () => {
+  renderRecipe()
+  await screen.findByRole('heading', { name: 'Chickpea Curry' })
+  expect(screen.getByText('chickpeas')).toBeInTheDocument()
+  expect(screen.getByText('2 tins')).toBeInTheDocument()
+  const method = screen.getAllByRole('list')[1]
+  expect(within(method).getAllByRole('listitem')).toHaveLength(4)
+  expect(within(method).getByText('4')).toBeInTheDocument()
+  expect(within(method).getByText('Top with coriander.')).toBeInTheDocument()
+})
+it('shows a server not-found error', async () => {
+  renderRecipe(999)
+  expect(await screen.findByRole('alert')).toHaveTextContent('Recipe not found.')
+})
+it('asks guests to log in to save', async () => {
+  renderRecipe()
+  expect(await screen.findByRole('link', { name: 'Log in to save this recipe' })).toHaveAttribute('href', '/login')
 })

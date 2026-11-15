@@ -1,65 +1,48 @@
-// tests for the new sign up page from the figma design;
-// type into it like a user and check the error messages and where it goes after:
-
-import { render, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { Routes, Route } from 'react-router-dom'
 import Signup from '../pages/Signup.jsx'
-import { getCurrentUser } from '../data/auth.js'
+import { useAuth } from '../lib/auth.js'
+import { mockApi, renderPage, cook, response } from './helpers.jsx'
 
-// a fake profile route so we can see that it moved there after signing up:
-function renderSignup() {
-  render(
-    <MemoryRouter initialEntries={['/signup']}>
-      <Routes>
-        <Route path="/signup" element={<Signup />} />
-        <Route path="/profile" element={<p>Profile page</p>} />
-      </Routes>
-    </MemoryRouter>
-  )
+function ProfileDestination() {
+  const { user } = useAuth()
+  return <p>Signed in as {user?.name}</p>
 }
-
-// localStorage stays between tests so it gets wiped before each one:
-beforeEach(() => localStorage.clear())
-
-describe('Sign up page', () => {
-  it('shows every error when the form is sent empty', async () => {
-    const user = userEvent.setup()
-    renderSignup()
-
-    await user.click(screen.getByRole('button', { name: 'Create account' }))
-
-    expect(screen.getByText('Please enter a display name.')).toBeInTheDocument()
-    expect(screen.getByText('Please enter a valid email.')).toBeInTheDocument()
-    expect(screen.getByText('Use at least 10 characters.')).toBeInTheDocument()
-    expect(screen.getByText('Please agree to the terms to continue.')).toBeInTheDocument()
-  })
-
-  it('needs a password of at least 10 characters', async () => {
-    const user = userEvent.setup()
-    renderSignup()
-
-    // 8 characters like in the figma screen so the error should show:
-    await user.type(screen.getByLabelText('Password'), 'short123')
-    await user.click(screen.getByRole('button', { name: 'Create account' }))
-
-    expect(screen.getByText('Use at least 10 characters.')).toBeInTheDocument()
-    expect(screen.getByLabelText('Password')).toHaveAttribute('aria-invalid', 'true')
-  })
-
-  it('signs the user in and goes to the profile when everything is filled in', async () => {
-    const user = userEvent.setup()
-    renderSignup()
-
-    await user.type(screen.getByLabelText('Display name'), 'Hussain')
-    await user.type(screen.getByLabelText('Email'), 'hussain@example.com')
-    await user.type(screen.getByLabelText('Password'), 'longpassword1')
-    await user.click(screen.getByLabelText('I agree to the terms and privacy notice.'))
-    await user.click(screen.getByRole('button', { name: 'Create account' }))
-
-    expect(screen.getByText('Profile page')).toBeInTheDocument()
-    expect(getCurrentUser().name).toBe('Hussain')
-    // the password must NOT be saved in the browser:
-    expect(JSON.stringify(localStorage)).not.toContain('longpassword1')
-  })
+function renderSignup() {
+  renderPage(<Routes><Route path="/signup" element={<Signup />} /><Route path="/profile" element={<ProfileDestination />} /></Routes>, ['/signup'])
+}
+async function fillSignup() {
+  const user = userEvent.setup()
+  await user.type(await screen.findByLabelText('Username'), 'Hussain')
+  await user.type(screen.getByLabelText('Email'), 'test@example.com')
+  await user.type(screen.getByLabelText('Password'), 'longpassword123')
+  await user.click(screen.getByLabelText('I agree to the terms and privacy notice.'))
+  await user.click(screen.getByRole('button', { name: 'Create account' }))
+}
+it('requires account fields and consent before submitting', async () => {
+  const requests = mockApi()
+  renderSignup()
+  await userEvent.setup().click(await screen.findByRole('button', { name: 'Create account' }))
+  expect(screen.getByLabelText('Username')).toBeInvalid()
+  expect(screen.getByLabelText('Email')).toBeInvalid()
+  expect(screen.getByLabelText('Password')).toBeInvalid()
+  expect(screen.getByLabelText('Password')).toHaveAttribute('minlength', '12')
+  expect(screen.getByLabelText('I agree to the terms and privacy notice.')).toBeInvalid()
+  expect(requests.mock.calls.some(([path]) => path === '/api/auth/register')).toBe(false)
+})
+it('registers through the API and updates the authenticated context', async () => {
+  const requests = mockApi({ 'POST /api/auth/register': { data: cook } })
+  renderSignup()
+  await fillSignup()
+  expect(await screen.findByText('Signed in as Hussain')).toBeInTheDocument()
+  expect(requests).toHaveBeenCalledWith('/api/auth/register', expect.objectContaining({ method: 'POST', body: JSON.stringify({ username: 'Hussain', email: 'test@example.com', password: 'longpassword123' }) }))
+  expect(JSON.stringify(localStorage)).not.toContain('longpassword123')
+})
+it('shows registration errors and keeps the form available', async () => {
+  mockApi({ 'POST /api/auth/register': () => response({ error: { message: 'Email already registered.' } }, 409) })
+  renderSignup()
+  await fillSignup()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Email already registered.')
+  expect(screen.getByRole('button', { name: 'Create account' })).toBeEnabled()
 })

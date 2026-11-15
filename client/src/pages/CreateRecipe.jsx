@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { saveUserRecipe } from '../data/userRecipes.js'
 import { getCurrentUser } from '../data/auth.js'
 import { getPreferences } from '../data/preferences.js'
+import { useAuth } from '../lib/auth.js'
 
 const units = ['', 'g', 'kg', 'ml', 'L', 'tsp', 'tbsp', 'cup', 'pinch', 'tin', 'clove']
 const categories = ['Breakfast', 'Lunch', 'Dinner', 'Dessert', 'Snack', 'Drink']
@@ -16,6 +17,7 @@ const newStep = () => ({ rowId: nextRowId++, text: '' })
 // the author is the logged in user's name now, guests still show as "You":
 function CreateRecipe() {
   const navigate = useNavigate()
+  const { user, loading, error: authError } = useAuth()
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [time, setTime] = useState('')
@@ -28,6 +30,10 @@ function CreateRecipe() {
   // starts on whatever is picked in the profile preferences:
   const [visibility, setVisibility] = useState(() => (getPreferences().privateByDefault ? 'private' : 'public'))
   const [error, setError] = useState('')
+
+  if (loading) return <p role="status">Checking your session…</p>
+  if (authError) return <p role="alert">{authError}</p>
+  if (!user) return <p role="alert">401 — Sign in to create a recipe.</p>
 
   // previews use URL.createObjectURL so the images show before anything is uploaded:
   function handlePhotos(e) {

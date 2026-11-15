@@ -2,7 +2,7 @@
  * @module api/recipes
  * Public collection browsing and authenticated creation; validation and persistence live in shared services.
  */
-import { requireUser } from "@/lib/auth";
+import { optionalUser, requireUser } from "@/lib/auth";
 import { endpoint, json, readJson } from "@/lib/http";
 import { createRecipe, listRecipes } from "@/lib/recipes";
 import { recipeInput } from "@/lib/validation";
@@ -13,7 +13,10 @@ export const runtime = "nodejs";
  * @param request - Request URL containing optional list filters.
  * @returns 200 with summaries and pagination; validation/database failures become error responses.
  */
-export const GET = endpoint(async (request: Request) => json(await listRecipes(request.url)));
+export const GET = endpoint(async (request: Request) => {
+  const user = await optionalUser(request);
+  return json(await listRecipes(request.url, undefined, user?.id));
+});
 /**
  * Derives ownership from the session before creating any recipe.
  * @param request - Authenticated request with a JSON recipe body.

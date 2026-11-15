@@ -69,6 +69,16 @@ export async function requireUser(request: Request): Promise<User> {
   return accountUser(result.rows[0]);
 }
 
+/** Public reads allow absent/expired sessions, but database failures must still propagate. */
+export async function optionalUser(request: Request): Promise<User | null> {
+  try {
+    return await requireUser(request);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return null;
+    throw error;
+  }
+}
+
 /**
  * Uses an atomic upsert so concurrent app instances share each 15-minute attempt window.
  * @param email - Normalized email identifying the account bucket.
