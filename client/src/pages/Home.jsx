@@ -3,9 +3,21 @@ import { useNavigate } from 'react-router-dom'
 import RecipeList from '../components/RecipeList.jsx'
 import { useAuth } from '../lib/auth.js'
 
+const filters = [
+  { label: 'All' },
+  { label: 'Breakfast', tag: 'breakfast' },
+  { label: 'Vegetarian', tag: 'vegetarian' },
+  { label: 'Under 30 min', maxTime: 30 },
+  { label: 'Baking', tag: 'baking' },
+  { label: 'Curries', tag: 'curries' },
+]
+
 export default function Home() {
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
+  const [activeFilter, setActiveFilter] = useState('All')
+  const [sortBy, setSortBy] = useState('newest')
+  const filter = filters.find(item => item.label === activeFilter)
   const navigate = useNavigate()
   const { user, loading } = useAuth()
 
@@ -44,6 +56,12 @@ export default function Home() {
 
       <div className="section-header" id="latest">
         <h2>Latest recipes</h2>
+        <label className="sort-label">Sort by
+          <select value={sortBy} onChange={event => setSortBy(event.target.value)}>
+            <option value="newest">Newest</option>
+            <option value="quickest">Quickest</option>
+          </select>
+        </label>
       </div>
       <input
         type="search"
@@ -54,7 +72,20 @@ export default function Home() {
         value={search}
         onChange={event => setSearch(event.target.value)}
       />
-      <RecipeList key={query} endpoint="/recipes" query={query} />
+      <div className="filter-chips">
+        {filters.map(item => <button
+          key={item.label}
+          type="button"
+          className={`chip ${activeFilter === item.label ? 'active' : ''}`}
+          aria-pressed={activeFilter === item.label}
+          onClick={() => setActiveFilter(item.label)}
+        >{item.label}</button>)}
+      </div>
+      <RecipeList
+        key={JSON.stringify([query, activeFilter, sortBy])}
+        endpoint="/recipes" query={query} tag={filter.tag} maxTime={filter.maxTime} sort={sortBy}
+        emptyMessage={activeFilter === 'All' ? 'No recipes yet.' : `No ${activeFilter.toLowerCase()} recipes yet.`}
+      />
     </section>
   )
 }

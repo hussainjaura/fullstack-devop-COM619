@@ -252,3 +252,32 @@ test("unexpected endpoint errors become generic 500 responses without internals"
   assert.match(body, /An unexpected error occurred\./);
   assert.doesNotMatch(body, /private SQL password|stack detail|at .*\.test\.js/);
 });
+
+
+test("recipe sorting accepts only supported modes", () => {
+  assert.equal(listParams("http://local/recipes").sort, "newest");
+  assert.equal(listParams("http://local/recipes?sort=quickest").sort, "quickest");
+  assert.equal(listParams("http://local/recipes?sort=newest").sort, "newest");
+  for (const value of ["", "title", "quickest&sort=newest", "created_at%20DESC"]) {
+    assert.throws(() => listParams("http://local/recipes?sort=" + value), ApiError);
+  }
+});
+
+test("recipe list orders before pagination and binds combined filters", async t => {
+  const { listRecipes } = await import("../src/lib/recipes");
+  const shared = globalThis as typeof globalThis & { recipePool?: Pool };
+  const previous = shared.recipePool;
+  const pool = new Pool();
+  shared.recipePool = pool;
+  t.after(async () => { shared.recipePool = previous; await pool.end(); });
+  const statements: { sql: string; values: unknown[] }[] = [];
+  t.mock.method(pool, "query", async (sql: string, values: unknown[]) => {
+    statements.push({ sql, values });
+    return { rows: [{ data: [], total: 0 }] };
+  });
+  await listRecipes("http://local/recipes?sort=quickest&q=curry&tag=vegetarian&maxTime=30&page=2&limit=10");
+  assert.match(statements[0].sql, /ORDER BY r.prep_minutes \+ r.cook_minutes ASC, r.created_at DESC, r.id DESC\s+LIMIT/);
+  assert.deepEqual(statements[0].values, ["curry", "vegetarian", 30, 10, 10, null]);
+  await listRecipes("http://local/recipes");
+  assert.match(statements[1].sql, /ORDER BY r.created_at DESC, r.id DESC\s+LIMIT/);
+});

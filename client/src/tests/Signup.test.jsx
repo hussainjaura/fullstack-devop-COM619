@@ -1,92 +1,48 @@
-import { render, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
-import { beforeEach, vi } from 'vitest'
-import { AuthContext } from '../lib/auth.js'
+import { Routes, Route } from 'react-router-dom'
 import Signup from '../pages/Signup.jsx'
+import { useAuth } from '../lib/auth.js'
+import { mockApi, renderPage, cook, response } from './helpers.jsx'
 
-const authenticate = vi.fn()
-
+function ProfileDestination() {
+  const { user } = useAuth()
+  return <p>Signed in as {user?.name}</p>
+}
 function renderSignup() {
-  render(
-    <MemoryRouter initialEntries={['/signup']}>
-      <AuthContext.Provider
-        value={{ user: null, loading: false, authenticate }}
-      >
-        <Routes>
-          <Route path="/signup" element={<Signup />} />
-          <Route path="/profile" element={<p>Profile page</p>} />
-        </Routes>
-      </AuthContext.Provider>
-    </MemoryRouter>
-  )
+  renderPage(<Routes><Route path="/signup" element={<Signup />} /><Route path="/profile" element={<ProfileDestination />} /></Routes>, ['/signup'])
 }
-
-async function fillForm(user) {
-  await user.type(screen.getByLabelText('Username'), 'Matt')
-  await user.type(screen.getByLabelText('Email'), 'matt@example.com')
+async function fillSignup() {
+  const user = userEvent.setup()
+  await user.type(await screen.findByLabelText('Username'), 'Hussain')
+  await user.type(screen.getByLabelText('Email'), 'test@example.com')
   await user.type(screen.getByLabelText('Password'), 'longpassword123')
-  await user.click(
-    screen.getByLabelText('I agree to the terms and privacy notice.')
-  )
+  await user.click(screen.getByLabelText('I agree to the terms and privacy notice.'))
+  await user.click(screen.getByRole('button', { name: 'Create account' }))
 }
-
-beforeEach(() => {
-  authenticate.mockReset()
+it('requires account fields and consent before submitting', async () => {
+  const requests = mockApi()
+  renderSignup()
+  await userEvent.setup().click(await screen.findByRole('button', { name: 'Create account' }))
+  expect(screen.getByLabelText('Username')).toBeInvalid()
+  expect(screen.getByLabelText('Email')).toBeInvalid()
+  expect(screen.getByLabelText('Password')).toBeInvalid()
+  expect(screen.getByLabelText('Password')).toHaveAttribute('minlength', '12')
+  expect(screen.getByLabelText('I agree to the terms and privacy notice.')).toBeInvalid()
+  expect(requests.mock.calls.some(([path]) => path === '/api/auth/register')).toBe(false)
 })
-
-describe('Sign up page', () => {
-  it('requires account details, a 12-character password and agreement', async () => {
-    const user = userEvent.setup()
-    renderSignup()
-
-    expect(screen.getByLabelText('Username')).toBeRequired()
-    expect(screen.getByLabelText('Email')).toBeRequired()
-    expect(screen.getByLabelText('Email')).toHaveAttribute('type', 'email')
-    expect(screen.getByLabelText('Password')).toBeRequired()
-    expect(screen.getByLabelText('Password'))
-      .toHaveAttribute('minlength', '12')
-    expect(
-      screen.getByLabelText('I agree to the terms and privacy notice.')
-    ).toBeRequired()
-
-    await user.click(screen.getByRole('button', { name: 'Create account' }))
-
-    expect(authenticate).not.toHaveBeenCalled()
-    expect(screen.queryByText('Profile page')).not.toBeInTheDocument()
-  })
-
-  it('registers with the entered details and opens the profile', async () => {
-    authenticate.mockResolvedValue(undefined)
-
-    const user = userEvent.setup()
-    renderSignup()
-    await fillForm(user)
-
-    await user.click(screen.getByRole('button', { name: 'Create account' }))
-
-    expect(await screen.findByText('Profile page')).toBeInTheDocument()
-    expect(authenticate).toHaveBeenCalledTimes(1)
-    expect(authenticate).toHaveBeenCalledWith('register', {
-      username: 'Matt',
-      email: 'matt@example.com',
-      password: 'longpassword123',
-    })
-  })
-
-  it('shows a registration error and allows another attempt', async () => {
-    authenticate.mockRejectedValue(new Error('Email already registered.'))
-
-    const user = userEvent.setup()
-    renderSignup()
-    await fillForm(user)
-
-    await user.click(screen.getByRole('button', { name: 'Create account' }))
-
-    expect(await screen.findByRole('alert'))
-      .toHaveTextContent('Email already registered.')
-    expect(screen.queryByText('Profile page')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Create account' }))
-      .toBeEnabled()
-  })
+it('registers through the API and updates the authenticated context', async () => {
+  const requests = mockApi({ 'POST /api/auth/register': { data: cook } })
+  renderSignup()
+  await fillSignup()
+  expect(await screen.findByText('Signed in as Hussain')).toBeInTheDocument()
+  expect(requests).toHaveBeenCalledWith('/api/auth/register', expect.objectContaining({ method: 'POST', body: JSON.stringify({ username: 'Hussain', email: 'test@example.com', password: 'longpassword123' }) }))
+  expect(JSON.stringify(localStorage)).not.toContain('longpassword123')
+})
+it('shows registration errors and keeps the form available', async () => {
+  mockApi({ 'POST /api/auth/register': () => response({ error: { message: 'Email already registered.' } }, 409) })
+  renderSignup()
+  await fillSignup()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Email already registered.')
+  expect(screen.getByRole('button', { name: 'Create account' })).toBeEnabled()
 })

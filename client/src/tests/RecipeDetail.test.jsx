@@ -1,112 +1,38 @@
-import { render, screen, within } from '@testing-library/react'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
-import { beforeEach, vi } from 'vitest'
-import { AuthContext } from '../lib/auth.js'
-import { api } from '../lib/api.js'
+import { screen, within } from '@testing-library/react'
+import { Routes, Route } from 'react-router-dom'
 import RecipeDetail from '../pages/RecipeDetail.jsx'
+import { mockApi, renderPage, curry, response } from './helpers.jsx'
 
-vi.mock('../lib/api.js', () => ({
-  api: vi.fn(),
-  isRecipeSaved: vi.fn(),
-}))
-
-// Fixed API data keeps these tests independent of the database.
-const recipe = {
-  id: 4,
-  title: 'Chickpea Curry',
-  author: 'Ravi',
-  description: 'A simple chickpea curry.',
-  time: 35,
-  servings: 4,
-  difficulty: 'Easy',
-  tags: ['curry'],
-  ingredients: [
-    { name: 'Chickpeas', quantity: '2', unit: 'tins' },
-  ],
-  instructions: [
-    'Fry the onion.',
-    'Add the curry paste.',
-    'Add chickpeas and tomatoes.',
-    'Simmer and serve.',
-  ],
+function renderRecipe(id = 4) {
+  mockApi({
+    'GET /api/recipes/4': { data: curry },
+    'GET /api/recipes/999': () => response({ error: { message: 'Recipe not found.' } }, 404),
+  })
+  renderPage(<Routes><Route path="/recipes/:id" element={<RecipeDetail />} /></Routes>, ['/recipes/' + id])
 }
-
-function renderRecipe(id) {
-  render(
-    <MemoryRouter initialEntries={[`/recipes/${id}`]}>
-      <AuthContext.Provider value={{ user: null, loading: false }}>
-        <Routes>
-          <Route path="/recipes/:id" element={<RecipeDetail />} />
-        </Routes>
-      </AuthContext.Provider>
-    </MemoryRouter>
-  )
-}
-
-beforeEach(() => {
-  api.mockReset()
-  localStorage.clear()
-  api.mockResolvedValue({ data: recipe })
+it('shows API title, author, time, servings and difficulty', async () => {
+  renderRecipe()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Chickpea Curry' })).toBeInTheDocument()
+  expect(screen.getByText('by Ravi')).toBeInTheDocument()
+  expect(screen.getByText('Total time').nextSibling).toHaveTextContent('35 mins')
+  expect(screen.getByText('Serves').nextSibling).toHaveTextContent('4')
+  expect(screen.getByText('Difficulty').nextSibling).toHaveTextContent('Easy')
 })
-
-describe('Recipe detail page', () => {
-  it('shows the title and the author', async () => {
-    renderRecipe(4)
-
-    expect(
-      await screen.findByRole('heading', {
-        level: 1,
-        name: 'Chickpea Curry',
-      })
-    ).toBeInTheDocument()
-
-    expect(screen.getByText('by Ravi')).toBeInTheDocument()
-    expect(api.mock.calls[0][0]).toBe('/recipes/4')
-  })
-
-  it('shows time serves and difficulty in the stat boxes', async () => {
-    renderRecipe(4)
-
-    await screen.findByRole('heading', { level: 1 })
-
-    expect(screen.getByText('Total time').nextSibling)
-      .toHaveTextContent('35 mins')
-    expect(screen.getByText('Serves').nextSibling)
-      .toHaveTextContent('4')
-    expect(screen.getByText('Difficulty').nextSibling)
-      .toHaveTextContent('Easy')
-  })
-
-  it('numbers every method step', async () => {
-    renderRecipe(4)
-
-    await screen.findByRole('heading', { level: 1 })
-
-    const method = screen.getAllByRole('list').find(
-      list => list.tagName === 'OL'
-    )
-
-    const steps = within(method).getAllByRole('listitem')
-    expect(steps).toHaveLength(4)
-
-    steps.forEach((step, index) => {
-      expect(within(step).getByText(String(index + 1)))
-        .toBeInTheDocument()
-      expect(within(step).getByText(recipe.instructions[index]))
-        .toBeInTheDocument()
-    })
-  })
-
-  it('shows a message for a recipe that does not exist', async () => {
-    const error = new Error('Recipe not found.')
-    error.status = 404
-    api.mockRejectedValue(error)
-
-    renderRecipe(999)
-
-    expect(await screen.findByRole('alert'))
-      .toHaveTextContent('Recipe not found.')
-    expect(screen.queryByRole('heading', { level: 1 }))
-      .not.toBeInTheDocument()
-  })
+it('renders structured ingredients and numbered API instructions', async () => {
+  renderRecipe()
+  await screen.findByRole('heading', { name: 'Chickpea Curry' })
+  expect(screen.getByText('chickpeas')).toBeInTheDocument()
+  expect(screen.getByText('2 tins')).toBeInTheDocument()
+  const method = screen.getAllByRole('list')[1]
+  expect(within(method).getAllByRole('listitem')).toHaveLength(4)
+  expect(within(method).getByText('4')).toBeInTheDocument()
+  expect(within(method).getByText('Top with coriander.')).toBeInTheDocument()
+})
+it('shows a server not-found error', async () => {
+  renderRecipe(999)
+  expect(await screen.findByRole('alert')).toHaveTextContent('Recipe not found.')
+})
+it('asks guests to log in to save', async () => {
+  renderRecipe()
+  expect(await screen.findByRole('link', { name: 'Log in to save this recipe' })).toHaveAttribute('href', '/login')
 })
