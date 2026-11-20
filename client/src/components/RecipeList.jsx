@@ -21,8 +21,8 @@ function RecipeListContent({
 
   const { data, loading, error } = useApi(`${endpoint}?${params}`)
 
-  if (loading) return <p role="status">Loading recipes…</p>
-  if (error) return <p role="alert">{error.message}</p>
+  if (loading) return <p className="list-state" role="status">Loading recipes…</p>
+  if (error) return <p className="list-state list-state-error" role="alert">{error.message}</p>
 
   return (
     <>
@@ -33,7 +33,7 @@ function RecipeListContent({
           ))}
         </div>
       ) : (
-        <p className="meta">
+        <p className="list-state">
           {query ? `No recipes match "${query}".` : emptyMessage}
         </p>
       )}
@@ -65,7 +65,7 @@ export default function RecipeList(props) {
   const { user, loading } = useAuth()
 
   if (loading) {
-    return <p role="status">Checking your session…</p>
+    return <p className="list-state" role="status">Checking your session…</p>
   }
 
   return (

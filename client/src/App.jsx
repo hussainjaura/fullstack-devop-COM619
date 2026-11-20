@@ -1,4 +1,4 @@
-import { Routes, Route } from 'react-router-dom'
+import { Routes, Route, Link } from 'react-router-dom'
 import Header from './components/Header.jsx'
 import Home from './pages/Home.jsx'
 import RecipeDetail from './pages/RecipeDetail.jsx'
@@ -26,8 +26,18 @@ function App() {
       {/* footer from the bottom of the figma home page: */}
       <footer className="site-footer">
         <div className="container footer-inner">
-          <span>Solent Spoon · Southampton · a COM619 DevOps project</span>
-          <span>Licensed under Apache 2.0</span>
+          <div className="footer-brand">
+            <Link to="/" className="footer-logo">
+              <img src="/logo.svg" alt="" width="28" height="28" />
+              solent spoon
+            </Link>
+            <span>Solent Spoon · Southampton · a COM619 DevOps project</span>
+          </div>
+          <nav className="footer-links" aria-label="Footer">
+            <Link to="/">Browse recipes</Link>
+            <Link to="/recipes/new">Share a recipe</Link>
+          </nav>
+          <span className="footer-licence">Licensed under Apache 2.0</span>
         </div>
       </footer>
     </AuthProvider>
