@@ -124,9 +124,14 @@ export function mapRecipeRow(headers: string[], cells: string[]): ImportedRecipe
     try { return parseRVector(sourceData[field] ?? ""); }
     catch { throw new Error(`Malformed R vector in ${field} for source recipe ${id}.`); }
   };
-  const parts = vector("RecipeIngredientParts").filter((v): v is string => !!v?.trim());
+  const parts = vector("RecipeIngredientParts");
   const quantities = vector("RecipeIngredientQuantities");
-  const ingredients = parts.slice(0, 100).map((name, i) => ({ name: name.trim().slice(0, 120), quantity: (quantities[i] ?? "to taste")?.trim().slice(0, 40) || "to taste", unit: "" }));
+  // Pair before removing blank names so a missing source item cannot shift later quantities.
+  const ingredients = parts.flatMap((name, i) => name?.trim() ? [{
+    name: name.trim().slice(0, 120),
+    quantity: (quantities[i] ?? "to taste").trim().slice(0, 40) || "to taste",
+    unit: ""
+  }] : []).slice(0, 100);
   if (!ingredients.length) ingredients.push({ name: "See original recipe", quantity: "1", unit: "" });
   const instructions = vector("RecipeInstructions").filter((v): v is string => !!v?.trim()).slice(0, 100).map(v => v.trim().slice(0, 2000));
   if (!instructions.length) instructions.push("See original recipe details.");

@@ -1,0 +1,41 @@
+# Checks backend changes without connecting to a database or reading runtime secrets.
+name: Backend CI
+
+on:
+  push:
+    paths:
+      - 'server/**'
+      - 'package.json'
+      - '.github/workflows/server-ci.yml'
+  pull_request:
+    paths:
+      - 'server/**'
+      - 'package.json'
+      - '.github/workflows/server-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Unit tests
+        run: npm test
+      # Build generates framework route types before the standalone type check.
+      - name: Build API
+        run: npm run build
+      - name: Type check
+        run: npm run typecheck

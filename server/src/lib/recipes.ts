@@ -192,8 +192,12 @@ export async function saveRecipe(id: string, userId: string) {
  * @throws {Error} Database failures propagate.
  */
 export async function unsaveRecipe(id: string, userId: string) {
-  const databaseId = await resolveRecipeUuid(id);
-  await query("DELETE FROM favorites WHERE user_id = $1 AND recipe_id = $2", [userId, databaseId]);
+  // Resolving inside DELETE makes a removed numeric recipe a successful no-op, including retries.
+  if (/^\d+$/.test(id)) {
+    await query("DELETE FROM favorites WHERE user_id = $1 AND recipe_id = (SELECT id FROM recipes WHERE public_id = $2)", [userId, id]);
+  } else {
+    await query("DELETE FROM favorites WHERE user_id = $1 AND recipe_id = $2", [userId, id]);
+  }
 }
 
 /** Authenticated callers can set only their own like. Repeated operations are safe.

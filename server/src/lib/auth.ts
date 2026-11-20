@@ -152,8 +152,11 @@ export async function register(value: unknown, request: Request) {
     });
     return { user: accountUser(user), token };
   } catch (error) {
-    // FIXME: Match the constraint name too; 23505 also covers rare UUID/token collisions.
-    if ((error as { code?: string }).code === "23505") throw new ApiError(409, "EMAIL_IN_USE", "An account with that email already exists.");
+    // Other unique constraints indicate internal failures, not an email the user can correct.
+    const conflict = error as { code?: string; constraint?: string } | null;
+    if (conflict?.code === "23505" && conflict.constraint === "users_email_key") {
+      throw new ApiError(409, "EMAIL_IN_USE", "An account with that email already exists.");
+    }
     throw error;
   }
 }

@@ -11,8 +11,129 @@ import { assertSameOrigin, endpoint, MAX_BODY_BYTES, readJson } from "../src/lib
 import { ApiError } from "../src/lib/errors";
 import { csvRecords, mapRecipeRow, parseRVector } from "../src/lib/recipe-import";
 import { Readable } from "node:stream";
-import { optionalUser } from "../src/lib/auth";
+import { optionalUser, register } from "../src/lib/auth";
+import { transaction } from "../src/lib/db";
+import { unsaveRecipe } from "../src/lib/recipes";
 import { Pool } from "pg";
+
+/** Missing ingredient names must not shift the quantities of later source items. */
+test("dataset ingredients retain their original quantity positions across missing names", () => {
+  const row = mapRecipeRow(
+    ["RecipeId", "Name", "RecipeIngredientParts", "RecipeIngredientQuantities"],
+    ["1", "Bread", 'c(NA, "flour", " ", "salt", "water")', 'c("wrong", "2 cups", "wrong", "1 tsp", NA)']
+  );
+  assert.deepEqual(row?.ingredients, [
+    { name: "flour", quantity: "2 cups", unit: "" },
+    { name: "salt", quantity: "1 tsp", unit: "" },
+    { name: "water", quantity: "to taste", unit: "" }
+  ]);
+});
+
+/** Exercises transaction cleanup without opening a PostgreSQL connection. */
+test("transactions preserve the initiating error and discard a client when rollback fails", async t => {
+  const shared = globalThis as typeof globalThis & { recipePool?: Pool };
+  const previous = shared.recipePool;
+  const pool = new Pool();
+  shared.recipePool = pool;
+  t.after(async () => { shared.recipePool = previous; await pool.end(); });
+  const original = new Error("write failed");
+  const rollback = new Error("connection lost during rollback");
+  const calls: string[] = [];
+  const released: (boolean | undefined)[] = [];
+  let failRollback = true;
+  const client = {
+    async query(sql: string) {
+      calls.push(sql);
+      if (sql === "ROLLBACK" && failRollback) throw rollback;
+      return { rows: [], rowCount: 0 };
+    },
+    release(destroy?: boolean) { released.push(destroy); }
+  };
+  t.mock.method(pool, "connect", async () => client);
+  await assert.rejects(transaction(async () => { throw original; }), error => error === original);
+  assert.deepEqual(calls, ["BEGIN", "ROLLBACK"]);
+  assert.deepEqual(released, [true]);
+
+  failRollback = false;
+  calls.length = 0;
+  released.length = 0;
+  await assert.rejects(transaction(async () => { throw original; }), error => error === original);
+  assert.deepEqual(calls, ["BEGIN", "ROLLBACK"]);
+  assert.equal(released.length, 1);
+  assert.ok(!released[0], "a successful rollback permits connection reuse");
+
+  calls.length = 0;
+  released.length = 0;
+  assert.equal(await transaction(async () => "saved"), "saved");
+  assert.deepEqual(calls, ["BEGIN", "COMMIT"]);
+  assert.equal(released.length, 1);
+  assert.ok(!released[0]);
+});
+
+/** Registration must translate only the email constraint, preserving unrelated failures. */
+test("registration distinguishes email conflicts from other unique constraints", async t => {
+  const shared = globalThis as typeof globalThis & { recipePool?: Pool };
+  const previous = shared.recipePool;
+  const oldSecret = process.env.RATE_LIMIT_SECRET;
+  const pool = new Pool();
+  shared.recipePool = pool;
+  process.env.RATE_LIMIT_SECRET = "unit-test-rate-limit-secret-not-for-production";
+  t.after(async () => {
+    shared.recipePool = previous;
+    if (oldSecret === undefined) delete process.env.RATE_LIMIT_SECRET;
+    else process.env.RATE_LIMIT_SECRET = oldSecret;
+    await pool.end();
+  });
+  t.mock.method(pool, "query", async () => ({ rows: [{ attempts: 1, retryAfter: 900 }], rowCount: 1 }));
+  let failure: Error & { code: string; constraint?: string };
+  const client = {
+    async query(sql: string) {
+      if (sql.startsWith("INSERT")) throw failure;
+      return { rows: [], rowCount: 0 };
+    },
+    release() {}
+  };
+  t.mock.method(pool, "connect", async () => client);
+  for (const constraint of ["users_email_key", "users_pkey", "sessions_pkey", undefined]) {
+    await t.test(constraint ?? "unknown constraint", async () => {
+      failure = Object.assign(new Error("unique violation"), { code: "23505", constraint });
+      await assert.rejects(register({ name: "Reader", email: "reader@example.com", password: "long-enough-test-password" }, new Request("http://localhost")),
+        error => constraint === "users_email_key"
+          ? error instanceof ApiError && error.status === 409 && error.code === "EMAIL_IN_USE"
+          : error === failure);
+    });
+  }
+});
+
+/** Retry success must not depend on whether the recipe was addressed by numeric ID or UUID. */
+test("removing a favorite succeeds after recipe deletion but preserves database failures", async t => {
+  const shared = globalThis as typeof globalThis & { recipePool?: Pool };
+  const previous = shared.recipePool;
+  const pool = new Pool();
+  shared.recipePool = pool;
+  t.after(async () => { shared.recipePool = previous; await pool.end(); });
+  const statements: { sql: string; values: unknown[] }[] = [];
+  const lookup = t.mock.method(pool, "query", async (sql: string, values: unknown[]) => {
+    statements.push({ sql, values });
+    return { rows: [], rowCount: 0 };
+  });
+  const userId = "11111111-1111-4111-8111-111111111111";
+  for (const id of ["42", "22222222-2222-4222-8222-222222222222"]) {
+    statements.length = 0;
+    await assert.doesNotReject(unsaveRecipe(id, userId));
+    assert.equal(statements.length, 1);
+    assert.match(statements[0].sql, /DELETE FROM favorites WHERE user_id = \$1/);
+    if (id === "42") {
+      assert.match(statements[0].sql, /AND recipe_id = \(SELECT id FROM recipes WHERE public_id = \$2\)/);
+    } else {
+      assert.match(statements[0].sql, /AND recipe_id = \$2$/);
+    }
+    assert.deepEqual(statements[0].values, [userId, id]);
+  }
+  const outage = new Error("database offline");
+  lookup.mock.mockImplementation(async () => { throw outage; });
+  await assert.rejects(unsaveRecipe("42", userId), error => error === outage);
+});
 
 test("public recipe authentication accepts anonymous and malformed-cookie visitors", async () => {
   for (const cookie of ["", "recipe_session=invalid", "unrelated=value"]) {
