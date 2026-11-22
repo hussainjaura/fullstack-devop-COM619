@@ -60,6 +60,12 @@ function CreateRecipe() {
       return
     }
 
+    // same recipe but in the shape the api would want to see:
+    const body = { title: title.trim(), description: description.trim(), prepMinutes: 0, cookMinutes: Number(time) || 0,
+      servings: Number(serves) || 1, difficulty: difficulty.toLowerCase(), tags: [category.toLowerCase()],
+      ingredients: filledIngredients.map((row) => ({ quantity: row.qty.trim() || 'some', unit: row.unit, name: row.name.trim() })),
+      instructions: filledSteps.map((row) => row.text.trim()) }
+
     // saved in the same shape as the placeholder recipes so the cards and detail page just work:
     // this becomes a POST to the recipes API (with the photos uploaded) once the backend is done:
     const recipe = saveUserRecipe({
