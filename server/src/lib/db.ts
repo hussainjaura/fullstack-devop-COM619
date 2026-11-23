@@ -46,14 +46,19 @@ export function query<T extends QueryResultRow = QueryResultRow>(sql: string, va
  */
 export async function transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
   const client = await pool().connect();
+  let discard = false;
   try {
     await client.query("BEGIN");
     const result = await work(client);
     await client.query("COMMIT");
     return result;
   } catch (error) {
-    // FIXME: A rollback failure can mask the original exception; preserve both in a future error-handling pass.
-    await client.query("ROLLBACK");
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      // The initiating error remains actionable; an uncertain transaction must not re-enter the pool.
+      discard = true;
+    }
     throw error;
-  } finally { client.release(); }
+  } finally { client.release(discard); }
 }
