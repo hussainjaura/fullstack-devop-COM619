@@ -17,7 +17,10 @@ const summaryColumns = `r.public_id::double precision AS id, r.id AS uuid, r.tit
   r.source_category AS "recipeCategory", r.source_rating AS rating, r.source_review_count AS "reviewCount",
   r.source_published_at AS "sourcePublishedAt", r.source_yield AS "recipeYield"`;
 
-/** viewerParameter is an internally generated SQL placeholder, never client input. */
+/**
+ * @param viewerParameter - Internally generated SQL placeholder, never client input.
+ * @returns SQL for public counts and viewer state; does not execute it.
+ */
 function likeColumns(viewerParameter: string) {
   return `(SELECT count(*)::int FROM recipe_likes l WHERE l.recipe_id = r.id) AS "likeCount",
     EXISTS (SELECT 1 FROM recipe_likes l WHERE l.recipe_id = r.id AND l.user_id = ${viewerParameter}::uuid) AS "likedByMe"`;
@@ -32,7 +35,8 @@ const columns: Record<keyof RecipeInput, string> = {
 
 /**
  * Exposes a recipe and its author's display identity while keeping email private.
- * @param id - Validated recipe UUID.
+ * @param id - Validated numeric public ID or internal recipe UUID.
+ * @param viewerId - Optional authenticated account for personalized like state.
  * @returns The full public recipe; reads only.
  * @throws {ApiError} 404 if absent; database failures propagate.
  */
@@ -44,7 +48,11 @@ export async function getRecipe(id: string, viewerId?: string) {
   return result.rows[0];
 }
 
-/** Resolves a client-facing numeric ID or a legacy UUID to the database's internal UUID. */
+/**
+ * @param id - Validated numeric public ID or legacy UUID.
+ * @returns Internal UUID; reads the database only for numeric input.
+ * @throws {ApiError} 404 when a numeric ID does not resolve.
+ */
 async function resolveRecipeUuid(id: string): Promise<string> {
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return id;
   const result = await query<{ id: string }>("SELECT id FROM recipes WHERE public_id = $1", [id]);
@@ -56,6 +64,7 @@ async function resolveRecipeUuid(id: string): Promise<string> {
  * Combines public filters with trusted account restrictions for private lists.
  * @param url - Absolute URL with optional filters and pagination.
  * @param scope - Server-derived author/saved-by restriction, never trusted from a body.
+ * @param viewerId - Optional authenticated account for personalized like state.
  * @returns Recipe summaries and counts from one database snapshot.
  * @throws {ApiError} 400 for invalid filters; database failures propagate.
  */
@@ -120,7 +129,7 @@ export async function createRecipe(authorId: string, input: RecipeInput) {
 
 /**
  * Enforces ownership inside the write and preserves every omitted PATCH field.
- * @param id - Validated recipe UUID.
+ * @param id - Validated numeric public ID or internal recipe UUID.
  * @param authorId - Authenticated account UUID.
  * @param input - Nonempty validated patch; arrays replace existing arrays.
  * @returns The reloaded recipe after saving changes and the update timestamp.
@@ -141,7 +150,7 @@ export async function updateRecipe(id: string, authorId: string, input: Partial<
 
 /**
  * Deletes only an owned recipe; foreign-key cascades remove its saved references.
- * @param id - Validated recipe UUID.
+ * @param id - Validated numeric public ID or internal recipe UUID.
  * @param authorId - Authenticated account UUID.
  * @returns Resolves without a value after deletion.
  * @throws {ApiError} 404 for missing/non-owned recipes; database failures propagate.
@@ -154,7 +163,7 @@ export async function deleteRecipe(id: string, authorId: string) {
 
 /**
  * Makes repeated saves safe while guarding against concurrent recipe deletion.
- * @param id - Validated recipe UUID.
+ * @param id - Validated numeric public ID or internal recipe UUID.
  * @param userId - Authenticated account UUID.
  * @returns Resolves without a value once the favorite exists; may insert a row.
  * @throws {ApiError} 404 for an absent recipe; database failures propagate.
@@ -177,19 +186,27 @@ export async function saveRecipe(id: string, userId: string) {
 
 /**
  * Treats an absent favorite as success so clients can retry safely.
- * @param id - Validated recipe UUID.
+ * @param id - Validated numeric public ID or internal recipe UUID.
  * @param userId - Authenticated account UUID; cannot remove another user's favorite.
  * @returns Resolves without a value; deletes a matching row if present.
  * @throws {Error} Database failures propagate.
  */
 export async function unsaveRecipe(id: string, userId: string) {
-  const databaseId = await resolveRecipeUuid(id);
-  await query("DELETE FROM favorites WHERE user_id = $1 AND recipe_id = $2", [userId, databaseId]);
+  // Resolving inside DELETE makes a removed numeric recipe a successful no-op, including retries.
+  if (/^\d+$/.test(id)) {
+    await query("DELETE FROM favorites WHERE user_id = $1 AND recipe_id = (SELECT id FROM recipes WHERE public_id = $2)", [userId, id]);
+  } else {
+    await query("DELETE FROM favorites WHERE user_id = $1 AND recipe_id = $2", [userId, id]);
+  }
 }
 
 /** Authenticated callers can set only their own like. Repeated operations are safe.
  * A key-share lock prevents recipe deletion between checking existence and writing.
  * Both methods return 404 for missing recipes, whether addressed by numeric ID or UUID.
+ * @param id - Validated numeric public ID or internal recipe UUID.
+ * @param userId - Authenticated account whose like may change.
+ * @param liked - True to insert a like; false to remove it.
+ * @returns Resolves after committing the mutation; database errors propagate.
  */
 export async function setRecipeLike(id: string, userId: string, liked: boolean): Promise<void> {
   const databaseId = await resolveRecipeUuid(id);

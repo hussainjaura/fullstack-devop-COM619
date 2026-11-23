@@ -23,6 +23,11 @@ let skipped = 0;
 let validRows = 0;
 let batch: ReturnType<typeof mapRecipeRow>[] = [];
 
+/**
+ * Persists the current batch atomically and clears it only after a successful commit.
+ * @returns Resolves without a value; updates imported counts and may log progress.
+ * @throws On SQL failure after attempting rollback; previous batches remain committed.
+ */
 async function writeBatch() {
   if (!batch.length) return;
   const fields = batch.flatMap(recipe => recipe ? [

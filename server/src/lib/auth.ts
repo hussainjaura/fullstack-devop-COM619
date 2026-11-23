@@ -48,7 +48,7 @@ export function withSession(response: Response, token: string): Response {
 type AccountRow = { id: string; name: string; email: string; createdAt: Date };
 export interface User extends AccountRow { username: string }
 
-/** Adds the client-facing alias without changing the persisted account schema. */
+/** @param user - Stored account fields. @returns A copy with the client username alias; no writes. */
 function accountUser(user: AccountRow): User {
   return { ...user, username: user.name };
 }
@@ -69,7 +69,11 @@ export async function requireUser(request: Request): Promise<User> {
   return accountUser(result.rows[0]);
 }
 
-/** Public reads allow absent/expired sessions, but database failures must still propagate. */
+/**
+ * Allows anonymous public reads while preserving unexpected database failures.
+ * @param request - Incoming request with an optional session cookie.
+ * @returns The account or null for missing/expired sessions; reads session storage only.
+ */
 export async function optionalUser(request: Request): Promise<User | null> {
   try {
     return await requireUser(request);
@@ -81,10 +85,10 @@ export async function optionalUser(request: Request): Promise<User | null> {
 
 /**
  * Uses an atomic upsert so concurrent app instances share each 15-minute attempt window.
- * @param email - Normalized email identifying the account bucket.
- * @param action - Separate login or registration bucket.
+ * @param key - Fingerprinted account or IP bucket identifier.
+ * @param maximum - Maximum accepted attempts within the window.
  * @returns Resolves without a value after recording an attempt, including successful attempts.
- * @throws {ApiError} 429 after ten attempts; database failures propagate.
+ * @throws {ApiError} 429 above the bucket limit; database failures propagate.
  */
 async function incrementLimit(key: string, maximum: number) {
   const result = await query<{ attempts: number; retryAfter: number }>(`
@@ -102,6 +106,10 @@ async function incrementLimit(key: string, maximum: number) {
 /**
  * Applies the email bucket and a shared IP bucket to slow credential attacks across many emails.
  * The ingress proxy must overwrite X-Forwarded-For; otherwise clients can spoof their IP bucket.
+ * @param email - Normalized account email.
+ * @param action - Login or registration bucket name.
+ * @param request - Incoming request carrying proxy-provided client IP headers.
+ * @returns Resolves after incrementing both buckets; throws on limits or configuration failures.
  */
 async function throttle(email: string, action: string, request: Request) {
   const secret = process.env.RATE_LIMIT_SECRET;
@@ -120,6 +128,7 @@ async function throttle(email: string, action: string, request: Request) {
 /**
  * Creates an account and its first session atomically to avoid half-completed registrations.
  * @param value - Untrusted registration body.
+ * @param request - Incoming request supplying the client IP for throttling.
  * @returns Safe account fields and a raw token for the route's cookie; persists account/session rows.
  * @throws {ApiError} Invalid input, throttling, or duplicate email; crypto/database failures propagate.
  */
@@ -143,8 +152,11 @@ export async function register(value: unknown, request: Request) {
     });
     return { user: accountUser(user), token };
   } catch (error) {
-    // FIXME: Match the constraint name too; 23505 also covers rare UUID/token collisions.
-    if ((error as { code?: string }).code === "23505") throw new ApiError(409, "EMAIL_IN_USE", "An account with that email already exists.");
+    // Other unique constraints indicate internal failures, not an email the user can correct.
+    const conflict = error as { code?: string; constraint?: string } | null;
+    if (conflict?.code === "23505" && conflict.constraint === "users_email_key") {
+      throw new ApiError(409, "EMAIL_IN_USE", "An account with that email already exists.");
+    }
     throw error;
   }
 }
@@ -152,6 +164,7 @@ export async function register(value: unknown, request: Request) {
 /**
  * Uses generic credential failures and creates a new independently revocable session.
  * @param value - Untrusted email/password body.
+ * @param request - Incoming request supplying the client IP for throttling.
  * @returns Safe account fields and a raw cookie token; records the attempt and session.
  * @throws {ApiError} Invalid input, bad credentials, or throttling; crypto/database failures propagate.
  */

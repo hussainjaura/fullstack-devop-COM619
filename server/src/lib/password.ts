@@ -45,7 +45,7 @@ export async function hashPassword(password: string): Promise<string> {
 }
 
 /**
- * Validates hash format before a key comparison without content-dependent early exits.
+ * Rejects malformed records first, then compares valid derived keys in constant time.
  * @param password - Supplied plaintext password.
  * @param encoded - Stored scrypt:salt:hash record.
  * @returns False for malformed records/mismatches, otherwise true; no writes.
