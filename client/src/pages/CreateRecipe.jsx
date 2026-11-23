@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { saveUserRecipe } from '../data/userRecipes.js'
+import { api } from '../lib/api.js'
 import { getPreferences } from '../data/preferences.js'
 import { useAuth } from '../lib/auth.js'
 
@@ -48,7 +48,7 @@ function CreateRecipe() {
     setSteps(steps.map((row) => (row.rowId === rowId ? { ...row, text: value } : row)))
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
 
     // blank rows are ignored so they don't count towards the validation:
@@ -66,25 +66,11 @@ function CreateRecipe() {
       ingredients: filledIngredients.map((row) => ({ quantity: row.qty.trim() || 'some', unit: row.unit, name: row.name.trim() })),
       instructions: filledSteps.map((row) => row.text.trim()) }
 
-    // saved in the same shape as the placeholder recipes so the cards and detail page just work:
-    // this becomes a POST to the recipes API (with the photos uploaded) once the backend is done:
-    const recipe = saveUserRecipe({
-      title: title.trim(),
-      description: description.trim(),
-      time: Number(time) || 0,
-      serves: Number(serves) || null,
-      difficulty,
-      category,
-      visibility,
-      // the name comes from the logged in api user now, guests can't get this far anyway:
-      author: user.name,
-      ingredients: filledIngredients.map((row) =>
-        [row.qty, row.unit, row.name.trim()].filter(Boolean).join(' ')
-      ),
-      steps: filledSteps.map((row) => row.text.trim()),
-    })
-
-    navigate(`/recipes/${recipe.id}`)
+    // posts it to the real api now instead of localStorage, the server sends back the new recipe with its id:
+    try {
+      const result = await api('/recipes', { method: 'POST', body })
+      navigate(`/recipes/${result.data.id}`)
+    } catch (failure) { setError(failure.message) }
   }
 
   return (

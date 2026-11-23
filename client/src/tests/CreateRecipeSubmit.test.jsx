@@ -1,23 +1,18 @@
-// week 9 lab task 3 (the RoomForm one) but with our create recipe form:
-// fill in the form, press save and check what gets sent with toHaveBeenCalledWith:
-// kept in its own file because vi.mock swaps the module for the whole file:
-
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import CreateRecipe from '../pages/CreateRecipe.jsx'
-import { saveUserRecipe } from '../data/userRecipes.js'
+import { api } from '../lib/api.js'
 import { AuthContext } from '../lib/auth.js'
 
 // the lab turns auth off in tests by faking a logged in session:
 // we do the same thing by giving the page a fake auth context so someone is always logged in:
 const auth = { user: { id: 'test-user', name: 'Hussain' }, loading: false, error: null }
 
-// saveUserRecipe is going to be the POST to the API later on:
-// so we swap it for a mock, nothing goes in localStorage and we can see what it got called with:
+// the page POSTs to the api now so we swap api for a mock, nothing hits the real server:
 // it gives back id 99 so the page has something to navigate to:
-vi.mock('../data/userRecipes.js', () => ({
-  saveUserRecipe: vi.fn((recipe) => ({ ...recipe, id: 99 })),
+vi.mock('../lib/api.js', () => ({
+  api: vi.fn(async () => ({ data: { id: 99 } })),
 }))
 
 function renderCreateRecipe() {
@@ -61,24 +56,23 @@ describe('Create recipe form', () => {
 
     await user.click(screen.getByRole('button', { name: 'Save recipe' }))
 
-    // ASSERT: the important bit, it got called once with exactly what we typed:
-    // time and serves come out as numbers and the author is the fake logged in user:
-    expect(saveUserRecipe).toHaveBeenCalledTimes(1)
-    expect(saveUserRecipe).toHaveBeenCalledWith({
+    // using assert the important bit, it got called once with exactly what we typed:
+    // it's in the shape the server wants now, numbers for time and serves and lowercase difficulty:
+    expect(api).toHaveBeenCalledTimes(1)
+    expect(api).toHaveBeenCalledWith('/recipes', { method: 'POST', body: {
       title: 'Test Tacos',
       description: 'quick tacos for after uni',
-      time: 20,
-      serves: 2,
-      difficulty: 'Medium',
-      category: 'Lunch',
-      visibility: 'public',
-      author: 'Hussain',
-      ingredients: ['2 tortillas'],
-      steps: ['warm the tortillas'],
-    })
+      prepMinutes: 0,
+      cookMinutes: 20,
+      servings: 2,
+      difficulty: 'medium',
+      tags: ['lunch'],
+      ingredients: [{ quantity: '2', unit: '', name: 'tortillas' }],
+      instructions: ['warm the tortillas'],
+    } })
 
-    // and then it should go to the new recipe's page:
-    expect(screen.getByText('Recipe page')).toBeInTheDocument()
+    // and then it should go to the new recipe's page, findBy waits because saving is async now:
+    expect(await screen.findByText('Recipe page')).toBeInTheDocument()
   })
 
   it('does not save anything if the form is not filled in', async () => {
@@ -91,6 +85,6 @@ describe('Create recipe form', () => {
 
     // ASSERT: the error shows and the mock never got called so nothing would go to the api:
     expect(screen.getByRole('alert')).toBeInTheDocument()
-    expect(saveUserRecipe).not.toHaveBeenCalled()
+    expect(api).not.toHaveBeenCalled()
   })
 })
