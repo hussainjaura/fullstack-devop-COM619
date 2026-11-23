@@ -9,6 +9,12 @@ const email = `neon-smoke-${randomUUID()}@example.com`;
 const password = 'neon-smoke-test-passphrase';
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 let cookie;
+/**
+ * @param {string} path - API path relative to the configured disposable server.
+ * @param {string} method - HTTP method.
+ * @param {unknown} body - Optional JSON payload.
+ * @returns {Promise<Response>} Network response; mutations may persist test records.
+ */
 async function request(path, method = 'GET', body) {
   return fetch(new URL(path, base), {
     method,
@@ -16,6 +22,14 @@ async function request(path, method = 'GET', body) {
     body: body === undefined ? undefined : JSON.stringify(body)
   });
 }
+/**
+ * @param {string} path - API path to exercise.
+ * @param {string} method - HTTP method.
+ * @param {unknown} body - Optional JSON payload.
+ * @param {number} status - Expected HTTP status.
+ * @returns {Promise<Response>} Checked response; sends a request and logs success.
+ * @throws If the request fails or its status differs.
+ */
 async function expect(path, method, body, status) {
   const response = await request(path, method, body);
   assert.equal(response.status, status, `${method} ${path}: expected ${status}, got ${response.status}`);
