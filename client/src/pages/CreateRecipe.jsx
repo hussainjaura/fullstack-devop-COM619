@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { saveUserRecipe } from '../data/userRecipes.js'
-import { getCurrentUser } from '../data/auth.js'
+import { api } from '../lib/api.js'
 import { getPreferences } from '../data/preferences.js'
 import { useAuth } from '../lib/auth.js'
 
@@ -20,7 +19,11 @@ function CreateRecipe() {
   const { user, loading, error: authError } = useAuth()
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [time, setTime] = useState('')
+  //error fix :)
+  const [prepMinutes, setPrepMinutes] = useState('')
+  const [cookMinutes, setCookMinutes] =useState('')
+  const [busy, setBusy] = useState(false)
+
   const [serves, setServes] = useState('')
   const [difficulty, setDifficulty] = useState('Easy')
   const [category, setCategory] = useState('Dinner')
@@ -39,6 +42,7 @@ function CreateRecipe() {
   function handlePhotos(e) {
     const files = Array.from(e.target.files)
     setPhotos(files.map((file) => ({ name: file.name, url: URL.createObjectURL(file) })))
+    e.target.value = ''
   }
 
   function updateIngredient(rowId, field, value) {
@@ -49,36 +53,82 @@ function CreateRecipe() {
     setSteps(steps.map((row) => (row.rowId === rowId ? { ...row, text: value } : row)))
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
-
-    // blank rows are ignored so they don't count towards the validation:
-    const filledIngredients = ingredients.filter((row) => row.name.trim())
-    const filledSteps = steps.filter((row) => row.text.trim())
-
-    if (!title.trim() || filledIngredients.length === 0 || filledSteps.length === 0) {
+    if (busy) return
+  
+    setError('')
+  
+    const filledIngredients = ingredients.filter(row => row.name.trim())
+    const filledSteps = steps.filter(row => row.text.trim())
+  
+    if (!title.trim() || !filledIngredients.length || !filledSteps.length) {
       setError('Please add a title, at least one ingredient and at least one step.')
       return
     }
+  
+    const prep = Number(prepMinutes)
+    const cook = Number(cookMinutes)
+    const portions = Number(serves)
+  
+    if (
+      !prepMinutes.trim() ||
+      !cookMinutes.trim() ||
+      !Number.isInteger(prep) ||
+      !Number.isInteger(cook) ||
+      prep < 0 || prep > 10080 ||
+      cook < 0 || cook > 10080
+    ) {
+      setError('Prep and cooking times must be whole numbers from 0 to 10080.')
+      return
+    }
+    if (
+      !serves.trim() ||
+      !Number.isInteger(portions) ||
+      portions < 1 || portions > 100
+    ) {
+      setError('Serves must be a whole number from 1 to 100.')
+      return
+    }
+    if (filledIngredients.some(row => !row.qty.trim())) {
+      setError('Add a quantity for each ingredient, such as 100 or to taste.')
+      return
+    }
+    if (visibility === 'private' || photos.length > 0) {
+      setError('Photo uploads and private recipes are not supported yet.')
+      return
+    }
+    setBusy(true)
+  
 
-    // saved in the same shape as the placeholder recipes so the cards and detail page just work:
-    // this becomes a POST to the recipes API (with the photos uploaded) once the backend is done:
-    const recipe = saveUserRecipe({
-      title: title.trim(),
-      description: description.trim(),
-      time: Number(time) || 0,
-      serves: Number(serves) || null,
-      difficulty,
-      category,
-      visibility,
-      author: getCurrentUser()?.name || 'You',
-      ingredients: filledIngredients.map((row) =>
-        [row.qty, row.unit, row.name.trim()].filter(Boolean).join(' ')
-      ),
-      steps: filledSteps.map((row) => row.text.trim()),
-    })
+    try {
+      const result = await api('/recipes', {
+        method: 'POST',
+        body: {
+          title: title.trim(),
+          description: description.trim(),
+          prepMinutes: prep,
+          cookMinutes: cook,
+          servings: portions,
+          difficulty: difficulty.toLowerCase(),
+          tags: [category.toLowerCase()],
+          ingredients: filledIngredients.map(row => ({
+            name: row.name.trim(),
+            quantity: row.qty.trim(),
+            unit: row.unit,
+          })),
+          instructions: filledSteps.map(row => row.text.trim()),
+        },
+      })
+  
 
-    navigate(`/recipes/${recipe.id}`)
+      navigate(`/recipes/${result.data.id}`)
+    } catch (failure) {
+      setError(failure.message)
+    } finally {
+
+      setBusy(false)
+    }
   }
 
   return (
@@ -89,7 +139,9 @@ function CreateRecipe() {
           <h1>Make your own recipe</h1>
           <div className="create-actions">
             <button type="button" className="btn btn-outline" onClick={() => navigate(-1)}>Cancel</button>
-            <button type="submit" className="btn">Save recipe</button>
+            <button type="submit" className="btn" disabled = {busy}>
+              {busy ? 'Saving...' : 'Save recipe'}
+              </button>
           </div>
         </div>
 
@@ -107,12 +159,18 @@ function CreateRecipe() {
                 <label className="full">Short description
                   <textarea rows="2" value={description} onChange={(e) => setDescription(e.target.value)} />
                 </label>
-                <label>Total time (mins)
-                  <input type="number" min="0" value={time} onChange={(e) => setTime(e.target.value)} />
+                <label>Prep time (mins)
+                  <input type="number" min="0" max="10080" step="1" value={prepMinutes} onChange={e => setPrepMinutes(e.target.value)}/>
                 </label>
+
+                <label>Cooking time (mins)
+                  <input type="number" min="0" max="10080" step="1" value={cookMinutes} onChange={e => setCookMinutes(e.target.value)}/>
+                </label>
+
                 <label>Serves
-                  <input type="number" min="1" value={serves} onChange={(e) => setServes(e.target.value)} />
+                  <input type="number" min="1" max="100" step="1" value={serves} onChange={e => setServes(e.target.value)}/>
                 </label>
+                
                 <label>Difficulty
                   <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
                     <option>Easy</option>
@@ -142,6 +200,17 @@ function CreateRecipe() {
                       <img src={photo.url} alt={photo.name} />
                       {/* the first photo is used as the cover: */}
                       {index === 0 && <figcaption>Cover</figcaption>}
+                      <button
+                        type="button"
+                        className="btn btn-outline"
+                        aria-label={`Remove photo ${photo.name}`}
+                        onClick={() => {
+                          URL.revokeObjectURL(photo.url)
+                          setPhotos(photos.filter(item => item.url !== photo.url))
+                        }}
+                      >
+                        Remove photo
+                      </button>
                     </figure>
                   ))}
                 </div>
