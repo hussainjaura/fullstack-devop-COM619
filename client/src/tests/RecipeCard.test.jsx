@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import RecipeCard from '../components/RecipeCard.jsx'
+import { AuthContext } from '../lib/auth.js'
 
 // Fake recipe used only in these tests:
 // We don't use data/recipes.js here, so these tests won't break:
@@ -14,7 +15,9 @@ describe('RecipeCard', () => {
     // ARRANGE: put the component on the page, wrapped in the fake router:
     render(
       <MemoryRouter>
-        <RecipeCard recipe={recipe} />
+        <AuthContext.Provider value={{ user: null, loading: false }}>
+          <RecipeCard recipe={recipe} />
+        </AuthContext.Provider>
       </MemoryRouter>
     )
 
@@ -31,7 +34,9 @@ describe('RecipeCard', () => {
     // ARRANGE: this is same as above each test starts with a fresh, clean page:
     render(
       <MemoryRouter>
-        <RecipeCard recipe={recipe} />
+        <AuthContext.Provider value={{ user: null, loading: false }}>
+          <RecipeCard recipe={recipe} />
+        </AuthContext.Provider>
       </MemoryRouter>
     )
 

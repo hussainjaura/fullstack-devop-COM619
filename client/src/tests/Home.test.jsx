@@ -5,7 +5,7 @@ import { mockApi, renderPage, page, recipes, curry, response } from './helpers.j
 it('loads API recipes for a guest', async () => {
   mockApi({ 'GET /api/recipes?page=1&limit=20': page(recipes) })
   renderPage(<Home />)
-  expect(screen.getByRole('status')).toHaveTextContent('Loading recipes')
+  expect(screen.getByRole('status')).toHaveTextContent('Checking your session…')
   expect(await screen.findAllByRole('heading', { level: 3 })).toHaveLength(5)
   expect(await screen.findByRole('button', { name: 'Create a free account' })).toBeInTheDocument()
 })

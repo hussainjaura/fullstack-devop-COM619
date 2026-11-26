@@ -44,7 +44,9 @@ describe('Create recipe form', () => {
     // ACT: fill in the basics card:
     await user.type(screen.getByLabelText('Title'), 'Test Tacos')
     await user.type(screen.getByLabelText('Short description'), 'quick tacos for after uni')
-    await user.type(screen.getByLabelText('Total time (mins)'), '20')
+    // the merged page splits the time into prep and cooking so type both:
+    await user.type(screen.getByLabelText('Prep time (mins)'), '5')
+    await user.type(screen.getByLabelText('Cooking time (mins)'), '20')
     await user.type(screen.getByLabelText('Serves'), '2')
     await user.selectOptions(screen.getByLabelText('Difficulty'), 'Medium')
     await user.selectOptions(screen.getByLabelText('Category'), 'Lunch')
@@ -62,7 +64,7 @@ describe('Create recipe form', () => {
     expect(api).toHaveBeenCalledWith('/recipes', { method: 'POST', body: {
       title: 'Test Tacos',
       description: 'quick tacos for after uni',
-      prepMinutes: 0,
+      prepMinutes: 5,
       cookMinutes: 20,
       servings: 2,
       difficulty: 'medium',

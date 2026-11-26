@@ -1,0 +1,12 @@
+node_modules
+dist
+dist-ssr
+test-results
+playwright-report
+coverage
+*.log
+.env*
+Dockerfile
+.dockerignore
+cypress
+cypress.config.js
