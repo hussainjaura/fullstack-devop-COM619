@@ -37,3 +37,34 @@ export async function isRecipeSaved(id, signal) {
   } while (page <= result.pagination.totalPages)
   return false
 }
+
+// keeps the ids of the recipes you favourited so every card on the home page doesnt ask the api again:
+// it is saved with the user id so if someone else logs in it loads theirs instead:
+let favourites = { userId: null, ids: null }
+
+export function getFavouriteIds(userId) {
+  if (favourites.userId !== userId || !favourites.ids) {
+    favourites = { userId, ids: loadFavouriteIds() }
+    // if it fails forget it so the next card can try again:
+    favourites.ids.catch(() => { favourites = { userId: null, ids: null } })
+  }
+  return favourites.ids
+}
+
+// goes through every page of /me/favorites and puts the ids in a Set:
+async function loadFavouriteIds() {
+  const ids = new Set()
+  let page = 1
+  let result
+  do {
+    result = await api(`/me/favorites?limit=100&page=${page}`)
+    result.data.forEach(recipe => ids.add(String(recipe.id)))
+    page++
+  } while (page <= result.pagination.totalPages)
+  return ids
+}
+
+// the recipe page calls this after its button is pressed so the cards load the new list:
+export function forgetFavouriteIds() {
+  favourites = { userId: null, ids: null }
+}

@@ -7,7 +7,7 @@ import { getComments } from '../data/comments.js'
 import { getPreferences, formatTemperature } from '../data/preferences.js'
 import { useApi } from '../lib/useApi.js'
 import { useAuth } from '../lib/auth.js'
-import { api, isRecipeSaved } from '../lib/api.js'
+import { api, isRecipeSaved, forgetFavouriteIds } from '../lib/api.js'
 
 // save button that talks to the favourites api, only logged in users get this one:
 function FavoriteButton({ id }) {
@@ -28,6 +28,8 @@ function FavoriteButton({ id }) {
     try {
       await api(`/recipes/${id}/favorite`, { method: saved ? 'DELETE' : 'PUT' })
       setSaved(!saved)
+      // so the hearts on the home page cards are right when you go back:
+      forgetFavouriteIds()
     } catch (failure) { setError(failure.message) }
     finally { setBusy(false) }
   }
