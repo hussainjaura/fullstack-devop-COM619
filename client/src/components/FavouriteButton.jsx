@@ -13,7 +13,7 @@ function FavouriteButton({ recipeId }) {
       aria-pressed={saved}
       onClick={() => setSaved(toggleFavourite(recipeId))}
     >
-      {saved ? '♥ Saved' : '♡ Save'}
+      {saved ? '♥ Favourited' : '♡ Favourite'}
     </button>
   )
 }

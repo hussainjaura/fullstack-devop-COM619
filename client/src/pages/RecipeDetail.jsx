@@ -33,7 +33,7 @@ function FavoriteButton({ id }) {
   }
   return <div>
     {error && <p role="alert">{error}</p>}
-    <button className="btn" disabled={busy || saved === null} onClick={toggle}>{saved === null ? 'Checking saved recipes…' : saved ? 'Unsave recipe' : 'Save recipe'}</button>
+    <button className="btn" disabled={busy || saved === null} onClick={toggle}>{saved === null ? 'Checking favourites…' : saved ? 'Remove from favourites' : 'Add to favourites'}</button>
   </div>
 }
 

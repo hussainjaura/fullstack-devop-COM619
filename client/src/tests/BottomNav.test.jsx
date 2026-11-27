@@ -21,7 +21,7 @@ describe('Phone bottom nav', () => {
     const nav = screen.getByRole('navigation', { name: 'Phone navigation' })
     expect(within(nav).getAllByRole('link')).toHaveLength(4)
     expect(within(nav).getByRole('link', { name: 'Browse' })).toHaveAttribute('href', '/')
-    expect(within(nav).getByRole('link', { name: 'Saved' })).toHaveAttribute('href', '/profile')
+    expect(within(nav).getByRole('link', { name: 'Favourites' })).toHaveAttribute('href', '/profile')
     expect(within(nav).getByRole('link', { name: 'Create' })).toHaveAttribute('href', '/recipes/new')
     expect(within(nav).getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile')
   })

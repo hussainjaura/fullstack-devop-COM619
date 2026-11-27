@@ -13,7 +13,7 @@ it('shows the authenticated user and their API recipe lists', async () => {
   mockApi({ 'GET /api/me/favorites?page=1&limit=20': page([curry]), 'GET /api/me/recipes?page=1&limit=20': page([pasta]) }, cook)
   renderPage(<Profile />)
   expect(await screen.findByText('Welcome, Hussain.')).toBeInTheDocument()
-  expect(await within(screen.getByRole('region', { name: 'Saved recipes' })).findByRole('heading', { name: 'Chickpea Curry' })).toBeInTheDocument()
+  expect(await within(screen.getByRole('region', { name: 'Favourite recipes' })).findByRole('heading', { name: 'Chickpea Curry' })).toBeInTheDocument()
   expect(await within(screen.getByRole('region', { name: 'My recipes' })).findByRole('heading', { name: 'Basil Pesto Pasta' })).toBeInTheDocument()
 })
 it('shows empty account lists', async () => {
@@ -26,5 +26,5 @@ it('reports a session failure without showing private lists', async () => {
   requests.mockImplementation(async () => response({ error: { message: 'Session unavailable.' } }, 503))
   renderPage(<Profile />)
   expect(await screen.findByRole('alert')).toHaveTextContent('Session unavailable.')
-  expect(screen.queryByRole('heading', { name: 'Saved recipes' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'Favourite recipes' })).not.toBeInTheDocument()
 })

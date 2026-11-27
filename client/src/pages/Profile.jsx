@@ -10,7 +10,7 @@ export default function Profile() {
   return <div>
     <h1>My profile</h1>
     <p>Welcome, {user.name}.</p>
-    <section aria-labelledby="saved-heading"><h2 id="saved-heading">Saved recipes</h2><RecipeList key={`saved-${user.id}`} endpoint="/me/favorites" /></section>
+    <section aria-labelledby="saved-heading"><h2 id="saved-heading">Favourite recipes</h2><RecipeList key={`saved-${user.id}`} endpoint="/me/favorites" /></section>
     <section aria-labelledby="mine-heading"><h2 id="mine-heading">My recipes</h2><RecipeList key={`mine-${user.id}`} endpoint="/me/recipes" /></section>
   </div>
 }
