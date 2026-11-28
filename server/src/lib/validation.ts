@@ -104,6 +104,13 @@ export function credentials(value: unknown, registration = false) {
   return { email, password: input.password, name };
 }
 
+// comments only have a body, anything else in the json is rejected:
+export function commentInput(value: unknown): string {
+  const input = object(value);
+  fields(input, ["body"]);
+  return text(input.body, "body", 1, 1000);
+}
+
 // Quantities remain strings to support fractions and cooking terms such as "to taste".
 export interface Ingredient { name: string; quantity: string; unit: string }
 export interface RecipeInput {

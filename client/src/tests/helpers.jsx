@@ -29,6 +29,8 @@ export function mockApi(routes = {}, user = null) {
     const method = options.method || 'GET'
     if (path === '/api/auth/me') return response(user ? { data: user } : { error: { message: 'Please log in.' } }, user ? 200 : 401)
     const handler = routes[`${method} ${path}`]
+    // recipe pages load comments too so tests that dont care about them get an empty list:
+    if (!handler && method === 'GET' && /^\/api\/recipes\/[^/]+\/comments$/.test(path)) return response({ data: [] })
     if (!handler) throw new Error(`Unexpected request: ${method} ${path}`)
     return typeof handler === 'function' ? handler(options) : response(handler)
   })

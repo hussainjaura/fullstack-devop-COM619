@@ -1,4 +1,37 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -16,6 +49,145 @@ const http_1 = require("../src/lib/http");
 const errors_1 = require("../src/lib/errors");
 const recipe_import_1 = require("../src/lib/recipe-import");
 const node_stream_1 = require("node:stream");
+const auth_1 = require("../src/lib/auth");
+const db_1 = require("../src/lib/db");
+const recipes_1 = require("../src/lib/recipes");
+const pg_1 = require("pg");
+/** Missing ingredient names must not shift the quantities of later source items. */
+(0, node_test_1.default)("dataset ingredients retain their original quantity positions across missing names", () => {
+    const row = (0, recipe_import_1.mapRecipeRow)(["RecipeId", "Name", "RecipeIngredientParts", "RecipeIngredientQuantities"], ["1", "Bread", 'c(NA, "flour", " ", "salt", "water")', 'c("wrong", "2 cups", "wrong", "1 tsp", NA)']);
+    strict_1.default.deepEqual(row?.ingredients, [
+        { name: "flour", quantity: "2 cups", unit: "" },
+        { name: "salt", quantity: "1 tsp", unit: "" },
+        { name: "water", quantity: "to taste", unit: "" }
+    ]);
+});
+/** Exercises transaction cleanup without opening a PostgreSQL connection. */
+(0, node_test_1.default)("transactions preserve the initiating error and discard a client when rollback fails", async (t) => {
+    const shared = globalThis;
+    const previous = shared.recipePool;
+    const pool = new pg_1.Pool();
+    shared.recipePool = pool;
+    t.after(async () => { shared.recipePool = previous; await pool.end(); });
+    const original = new Error("write failed");
+    const rollback = new Error("connection lost during rollback");
+    const calls = [];
+    const released = [];
+    let failRollback = true;
+    const client = {
+        async query(sql) {
+            calls.push(sql);
+            if (sql === "ROLLBACK" && failRollback)
+                throw rollback;
+            return { rows: [], rowCount: 0 };
+        },
+        release(destroy) { released.push(destroy); }
+    };
+    t.mock.method(pool, "connect", async () => client);
+    await strict_1.default.rejects((0, db_1.transaction)(async () => { throw original; }), error => error === original);
+    strict_1.default.deepEqual(calls, ["BEGIN", "ROLLBACK"]);
+    strict_1.default.deepEqual(released, [true]);
+    failRollback = false;
+    calls.length = 0;
+    released.length = 0;
+    await strict_1.default.rejects((0, db_1.transaction)(async () => { throw original; }), error => error === original);
+    strict_1.default.deepEqual(calls, ["BEGIN", "ROLLBACK"]);
+    strict_1.default.equal(released.length, 1);
+    strict_1.default.ok(!released[0], "a successful rollback permits connection reuse");
+    calls.length = 0;
+    released.length = 0;
+    strict_1.default.equal(await (0, db_1.transaction)(async () => "saved"), "saved");
+    strict_1.default.deepEqual(calls, ["BEGIN", "COMMIT"]);
+    strict_1.default.equal(released.length, 1);
+    strict_1.default.ok(!released[0]);
+});
+/** Registration must translate only the email constraint, preserving unrelated failures. */
+(0, node_test_1.default)("registration distinguishes email conflicts from other unique constraints", async (t) => {
+    const shared = globalThis;
+    const previous = shared.recipePool;
+    const oldSecret = process.env.RATE_LIMIT_SECRET;
+    const pool = new pg_1.Pool();
+    shared.recipePool = pool;
+    process.env.RATE_LIMIT_SECRET = "unit-test-rate-limit-secret-not-for-production";
+    t.after(async () => {
+        shared.recipePool = previous;
+        if (oldSecret === undefined)
+            delete process.env.RATE_LIMIT_SECRET;
+        else
+            process.env.RATE_LIMIT_SECRET = oldSecret;
+        await pool.end();
+    });
+    t.mock.method(pool, "query", async () => ({ rows: [{ attempts: 1, retryAfter: 900 }], rowCount: 1 }));
+    let failure;
+    const client = {
+        async query(sql) {
+            if (sql.startsWith("INSERT"))
+                throw failure;
+            return { rows: [], rowCount: 0 };
+        },
+        release() { }
+    };
+    t.mock.method(pool, "connect", async () => client);
+    for (const constraint of ["users_email_key", "users_pkey", "sessions_pkey", undefined]) {
+        await t.test(constraint ?? "unknown constraint", async () => {
+            failure = Object.assign(new Error("unique violation"), { code: "23505", constraint });
+            await strict_1.default.rejects((0, auth_1.register)({ name: "Reader", email: "reader@example.com", password: "long-enough-test-password" }, new Request("http://localhost")), error => constraint === "users_email_key"
+                ? error instanceof errors_1.ApiError && error.status === 409 && error.code === "EMAIL_IN_USE"
+                : error === failure);
+        });
+    }
+});
+/** Retry success must not depend on whether the recipe was addressed by numeric ID or UUID. */
+(0, node_test_1.default)("removing a favorite succeeds after recipe deletion but preserves database failures", async (t) => {
+    const shared = globalThis;
+    const previous = shared.recipePool;
+    const pool = new pg_1.Pool();
+    shared.recipePool = pool;
+    t.after(async () => { shared.recipePool = previous; await pool.end(); });
+    const statements = [];
+    const lookup = t.mock.method(pool, "query", async (sql, values) => {
+        statements.push({ sql, values });
+        return { rows: [], rowCount: 0 };
+    });
+    const userId = "11111111-1111-4111-8111-111111111111";
+    for (const id of ["42", "22222222-2222-4222-8222-222222222222"]) {
+        statements.length = 0;
+        await strict_1.default.doesNotReject((0, recipes_1.unsaveRecipe)(id, userId));
+        strict_1.default.equal(statements.length, 1);
+        strict_1.default.match(statements[0].sql, /DELETE FROM favorites WHERE user_id = \$1/);
+        if (id === "42") {
+            strict_1.default.match(statements[0].sql, /AND recipe_id = \(SELECT id FROM recipes WHERE public_id = \$2\)/);
+        }
+        else {
+            strict_1.default.match(statements[0].sql, /AND recipe_id = \$2$/);
+        }
+        strict_1.default.deepEqual(statements[0].values, [userId, id]);
+    }
+    const outage = new Error("database offline");
+    lookup.mock.mockImplementation(async () => { throw outage; });
+    await strict_1.default.rejects((0, recipes_1.unsaveRecipe)("42", userId), error => error === outage);
+});
+(0, node_test_1.default)("public recipe authentication accepts anonymous and malformed-cookie visitors", async () => {
+    for (const cookie of ["", "recipe_session=invalid", "unrelated=value"]) {
+        strict_1.default.equal(await (0, auth_1.optionalUser)(new Request("http://localhost/api/recipes", { headers: { Cookie: cookie } })), null);
+    }
+});
+(0, node_test_1.default)("optional authentication preserves viewer identity, ignores expired sessions and propagates outages", async (t) => {
+    const shared = globalThis;
+    const previous = shared.recipePool;
+    const pool = new pg_1.Pool();
+    shared.recipePool = pool;
+    t.after(async () => { shared.recipePool = previous; await pool.end(); });
+    const user = { id: "11111111-1111-4111-8111-111111111111", name: "Reader", email: "reader@example.com", createdAt: new Date() };
+    const request = new Request("http://localhost/api/recipes", { headers: { Cookie: `recipe_session=${"a".repeat(64)}` } });
+    const lookup = t.mock.method(pool, "query", async () => ({ rows: [user] }));
+    strict_1.default.deepEqual(await (0, auth_1.optionalUser)(request), { ...user, username: "Reader" });
+    lookup.mock.mockImplementation(async () => ({ rows: [] }));
+    strict_1.default.equal(await (0, auth_1.optionalUser)(request), null);
+    const outage = new Error("Database unavailable");
+    lookup.mock.mockImplementation(async () => { throw outage; });
+    await strict_1.default.rejects((0, auth_1.optionalUser)(request), error => error === outage);
+});
 // Whitespace and duplicate tag casing intentionally exercise normalization rather than ideal input only.
 const recipe = {
     title: " Tomato pasta ", ingredients: [{ name: "Tomato", quantity: "2", unit: "" }],
@@ -215,4 +387,30 @@ const recipe = {
     strict_1.default.match(body, /INTERNAL_ERROR/);
     strict_1.default.match(body, /An unexpected error occurred\./);
     strict_1.default.doesNotMatch(body, /private SQL password|stack detail|at .*\.test\.js/);
+});
+(0, node_test_1.default)("recipe sorting accepts only supported modes", () => {
+    strict_1.default.equal((0, validation_1.listParams)("http://local/recipes").sort, "newest");
+    strict_1.default.equal((0, validation_1.listParams)("http://local/recipes?sort=quickest").sort, "quickest");
+    strict_1.default.equal((0, validation_1.listParams)("http://local/recipes?sort=newest").sort, "newest");
+    for (const value of ["", "title", "quickest&sort=newest", "created_at%20DESC"]) {
+        strict_1.default.throws(() => (0, validation_1.listParams)("http://local/recipes?sort=" + value), errors_1.ApiError);
+    }
+});
+(0, node_test_1.default)("recipe list orders before pagination and binds combined filters", async (t) => {
+    const { listRecipes } = await Promise.resolve().then(() => __importStar(require("../src/lib/recipes")));
+    const shared = globalThis;
+    const previous = shared.recipePool;
+    const pool = new pg_1.Pool();
+    shared.recipePool = pool;
+    t.after(async () => { shared.recipePool = previous; await pool.end(); });
+    const statements = [];
+    t.mock.method(pool, "query", async (sql, values) => {
+        statements.push({ sql, values });
+        return { rows: [{ data: [], total: 0 }] };
+    });
+    await listRecipes("http://local/recipes?sort=quickest&q=curry&tag=vegetarian&maxTime=30&page=2&limit=10");
+    strict_1.default.match(statements[0].sql, /ORDER BY r.prep_minutes \+ r.cook_minutes ASC, r.created_at DESC, r.id DESC\s+LIMIT/);
+    strict_1.default.deepEqual(statements[0].values, ["curry", "vegetarian", 30, 10, 10, null]);
+    await listRecipes("http://local/recipes");
+    strict_1.default.match(statements[1].sql, /ORDER BY r.created_at DESC, r.id DESC\s+LIMIT/);
 });

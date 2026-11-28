@@ -1506,16 +1506,78 @@ main.container:has(.auth-page) {
   font-weight: bold;
 }
 
+/* owner bar like the figma one, white buttons with icons on the soft green: */
 .owner-bar {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   background: var(--basil-50);
   color: var(--basil);
-  font-weight: bold;
   border-radius: 12px;
-  padding: 10px 16px;
+  padding: 8px 8px 8px 16px;
   margin-top: 16px;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+/* goes soft red while it asks are you sure: */
+.owner-bar.confirming {
+  background: var(--tomato-50);
+  color: var(--tomato);
+}
+
+.owner-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: bold;
+}
+
+.owner-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.owner-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--basil);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: bold;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.owner-btn.danger {
+  color: var(--tomato);
+}
+
+/* the delete button fills in red on hover and the yes delete one is always filled: */
+.owner-btn.danger:hover,
+.owner-btn.danger.solid {
+  background: var(--tomato);
+  color: var(--surface);
+}
+
+.owner-btn:focus-visible,
+.chip-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.owner-btn:disabled,
+.chip-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .btn-small {
@@ -1561,7 +1623,7 @@ main.container:has(.auth-page) {
 
 .comment {
   display: grid;
-  grid-template-columns: 40px 1fr auto;
+  grid-template-columns: 40px 1fr;
   gap: 12px;
   align-items: start;
   padding: 14px 16px;
@@ -1574,6 +1636,70 @@ main.container:has(.auth-page) {
 /* green border on your own comment like figma: */
 .comment.mine {
   border-color: var(--basil);
+}
+
+.comment-body {
+  min-width: 0;
+}
+
+/* name on the left and the edit and delete chips on the right, wraps on phones: */
+.comment-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.comment-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.confirm-text {
+  color: var(--tomato);
+  font-size: 0.85rem;
+  font-weight: bold;
+  margin-right: 4px;
+}
+
+/* small chips from the figma comment card: */
+.chip-btn {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--basil-50);
+  color: var(--basil);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.chip-btn.danger {
+  background: var(--tomato-50);
+  color: var(--tomato);
+}
+
+.comment-edit textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--field-border);
+  border-radius: 10px;
+  font: inherit;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.comment-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 .comment-form .avatar,

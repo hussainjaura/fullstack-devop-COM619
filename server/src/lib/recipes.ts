@@ -42,7 +42,8 @@ const columns: Record<keyof RecipeInput, string> = {
  */
 export async function getRecipe(id: string, viewerId?: string) {
   const databaseId = await resolveRecipeUuid(id);
-  const result = await query(`SELECT ${summaryColumns}, ${likeColumns("$2")}, r.ingredients, r.instructions, r.source_data AS "sourceData"
+  const result = await query(`SELECT ${summaryColumns}, ${likeColumns("$2")},
+    (SELECT count(*)::int FROM recipe_comments c WHERE c.recipe_id = r.id) AS "commentCount", r.ingredients, r.instructions, r.source_data AS "sourceData"
     FROM recipes r JOIN users u ON u.id = r.author_id WHERE r.id = $1`, [databaseId, viewerId ?? null]);
   if (!result.rows[0]) throw new ApiError(404, "NOT_FOUND", "Recipe not found.");
   return result.rows[0];
@@ -53,7 +54,7 @@ export async function getRecipe(id: string, viewerId?: string) {
  * @returns Internal UUID; reads the database only for numeric input.
  * @throws {ApiError} 404 when a numeric ID does not resolve.
  */
-async function resolveRecipeUuid(id: string): Promise<string> {
+export async function resolveRecipeUuid(id: string): Promise<string> {
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return id;
   const result = await query<{ id: string }>("SELECT id FROM recipes WHERE public_id = $1", [id]);
   if (!result.rows[0]) throw new ApiError(404, "NOT_FOUND", "Recipe not found.");

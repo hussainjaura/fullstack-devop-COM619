@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import LikeButton from '../components/LikeButton.jsx'
 import Comments from '../components/Comments.jsx'
 import { thumbColour } from '../data/thumbColours.js'
-import { getComments } from '../data/comments.js'
 import { getPreferences, formatTemperature } from '../data/preferences.js'
 import { useApi } from '../lib/useApi.js'
 import { useAuth } from '../lib/auth.js'
@@ -52,7 +51,12 @@ function RecipeDetail() {
   const { user, loading: authLoading } = useAuth()
   const { data, loading, error } = useApi(`/recipes/${encodeURIComponent(id)}`)
   // kept here so the "3 comments" pill at the top changes when a comment is posted;
-  const [commentCount, setCommentCount] = useState(() => getComments(id).length)
+  // null until the comments load so it uses the count the recipe came with:
+  const [commentCount, setCommentCount] = useState(null)
+  // delete asks are you sure inside the bar instead of a browser popup:
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState(null)
   // null means nobody has pressed the stepper yet so it uses what the recipe serves:
   const [servings, setServings] = useState(null)
 
@@ -68,15 +72,18 @@ function RecipeDetail() {
   const shownServings = servings ?? startServings
   // it's your recipe if the author id matches the logged in user:
   const isMine = Boolean(user && recipe.authorDetails?.id === user.id)
+  const shownComments = commentCount ?? recipe.commentCount ?? 0
 
+  // only runs after yes delete is pressed in the bar:
   async function handleDelete() {
-    // asks first because it can't be undone;
-    if (!window.confirm('Delete this recipe? This cannot be undone.')) return
+    setDeleting(true)
+    setDeleteError(null)
     try {
       await api(`/recipes/${recipe.id}`, { method: 'DELETE' })
       navigate('/profile')
     } catch (failure) {
-      window.alert(failure.message)
+      setDeleteError(failure.message)
+      setDeleting(false)
     }
   }
 
@@ -85,12 +92,31 @@ function RecipeDetail() {
       <Link to="/" className="back-link">← Back to recipes</Link>
 
       {/* green bar at the top from figma so you know it is your recipe; */}
+      {/* it goes red while it asks if you are sure about deleting: */}
       {isMine && (
-        <div className="owner-bar">
-          <span>Your recipe</span>
-          <button type="button" className="btn btn-danger btn-small" onClick={handleDelete}>Delete</button>
+        <div className={`owner-bar ${confirmDelete ? 'confirming' : ''}`}>
+          <span className="owner-label">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {confirmDelete ? <><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.5v.01" /></> : <><circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.5 2.5L16 9.5" /></>}
+            </svg>
+            {confirmDelete ? 'Delete this recipe? This cannot be undone.' : 'Your recipe'}
+          </span>
+          <div className="owner-actions">
+            {confirmDelete ? (
+              <>
+                <button type="button" className="owner-btn" disabled={deleting} onClick={() => setConfirmDelete(false)}>Cancel</button>
+                <button type="button" className="owner-btn danger solid" disabled={deleting} onClick={handleDelete}>{deleting ? 'Deleting…' : 'Yes, delete'}</button>
+              </>
+            ) : (
+              <button type="button" className="owner-btn danger" onClick={() => setConfirmDelete(true)}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>
+                Delete recipe
+              </button>
+            )}
+          </div>
         </div>
       )}
+      {deleteError && <p role="alert" className="form-error">{deleteError}</p>}
 
       {/* photo on the left and the title and info on the right like in figma: */}
       <div className="detail-top">
@@ -127,7 +153,7 @@ function RecipeDetail() {
           <div className="detail-actions">
             <LikeButton recipe={recipe} />
             {!authLoading && (user ? <FavoriteButton key={`${user.id}-${recipe.id}`} id={recipe.id} /> : <Link className="btn" to="/login" state={{ from: `/recipes/${recipe.id}` }}>Log in to save this recipe</Link>)}
-            <a href="#comments" className="btn btn-outline pill">{commentCount} {commentCount === 1 ? 'comment' : 'comments'}</a>
+            <a href="#comments" className="btn btn-outline pill">{shownComments} {shownComments === 1 ? 'comment' : 'comments'}</a>
           </div>
         </div>
       </div>

@@ -339,7 +339,7 @@ test("PostgreSQL-backed account, recipe and saved-recipe lifecycle", async t => 
 
   await t.test("database constraints, migration history, numeric IDs and root API index", async () => {
     const migrations = await pool.query<{ name: string; checksum: string }>("SELECT name, checksum FROM schema_migrations ORDER BY name");
-    assert.deepEqual(migrations.rows.map(row => row.name), ["001_initial.sql", "002_recipe_public_ids.sql", "003_import_foodcom_recipes.sql", "004_recipe_likes.sql"]);
+    assert.deepEqual(migrations.rows.map(row => row.name), ["001_initial.sql", "002_recipe_public_ids.sql", "003_import_foodcom_recipes.sql", "004_recipe_likes.sql", "005_recipe_comments.sql"]);
     assert.ok(migrations.rows.every(row => /^[a-f0-9]{64}$/.test(row.checksum)));
     const ids = await pool.query<{ count: number; unique_count: number }>("SELECT count(*)::int AS count, count(DISTINCT public_id)::int AS unique_count FROM recipes");
     assert.equal(ids.rows[0].count, ids.rows[0].unique_count);
@@ -378,7 +378,7 @@ test("PostgreSQL-backed account, recipe and saved-recipe lifecycle", async t => 
       assert.match(run(), /Applied 001_initial\.sql/);
       assert.match(run(), /Database is up to date/);
       const migrations = await freshPool.query<{ name: string }>("SELECT name FROM schema_migrations ORDER BY name");
-      assert.deepEqual(migrations.rows.map(row => row.name), ["001_initial.sql", "002_recipe_public_ids.sql", "003_import_foodcom_recipes.sql", "004_recipe_likes.sql"]);
+      assert.deepEqual(migrations.rows.map(row => row.name), ["001_initial.sql", "002_recipe_public_ids.sql", "003_import_foodcom_recipes.sql", "004_recipe_likes.sql", "005_recipe_comments.sql"]);
       const publicId = await freshPool.query<{ is_identity: string }>(`SELECT is_identity FROM information_schema.columns
         WHERE table_schema = 'public' AND table_name = 'recipes' AND column_name = 'public_id'`);
       assert.equal(publicId.rows[0].is_identity, "YES");
