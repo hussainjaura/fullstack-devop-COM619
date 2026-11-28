@@ -42,8 +42,7 @@ const columns: Record<keyof RecipeInput, string> = {
  */
 export async function getRecipe(id: string, viewerId?: string) {
   const databaseId = await resolveRecipeUuid(id);
-  const result = await query(`SELECT ${summaryColumns}, ${likeColumns("$2")},
-    (SELECT count(*)::int FROM recipe_comments c WHERE c.recipe_id = r.id) AS "commentCount", r.ingredients, r.instructions, r.source_data AS "sourceData"
+  const result = await query(`SELECT ${summaryColumns}, ${likeColumns("$2")}, r.ingredients, r.instructions, r.source_data AS "sourceData"
     FROM recipes r JOIN users u ON u.id = r.author_id WHERE r.id = $1`, [databaseId, viewerId ?? null]);
   if (!result.rows[0]) throw new ApiError(404, "NOT_FOUND", "Recipe not found.");
   return result.rows[0];
