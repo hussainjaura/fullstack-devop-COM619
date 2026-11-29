@@ -2112,3 +2112,19 @@ main.container:has(.auth-page) {
     font-weight: bold;
   }
 }
+
+/* edit profile card on the profile page: */
+.profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 560px;
+  margin: 16px 0 24px;
+}
+
+.profile-form input[type="password"] {
+  padding: 8px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font: inherit;
+}
