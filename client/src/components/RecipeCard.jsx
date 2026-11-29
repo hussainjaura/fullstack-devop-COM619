@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { thumbColour } from '../data/thumbColours.js'
-import { api, getFavouriteIds } from '../lib/api.js'
+import { api, getFavouriteIds, FAVOURITES_CHANGED } from '../lib/api.js'
 import { useAuth } from '../lib/auth.js'
 
 function RecipeCard({ recipe }) {
@@ -31,6 +31,13 @@ function RecipeCard({ recipe }) {
     return () => { cancelled = true }
   }, [user, loading, recipe.id])
 
+  // if the same recipe is on another card means in both profile lists then copy the change over here too:
+  useEffect(() => {
+    const onChange = e => { if (e.detail.id === String(recipe.id)) setFavourited(e.detail.favourited) }
+    window.addEventListener(FAVOURITES_CHANGED, onChange)
+    return () => window.removeEventListener(FAVOURITES_CHANGED, onChange)
+  }, [recipe.id])
+
   // same idea as the like button, PUT adds it to favourites and DELETE takes it off:
   // it then shows up under Favourite recipes on the profile page:
   async function handleFavourite() {
@@ -54,6 +61,7 @@ function RecipeCard({ recipe }) {
       if (ids && favourited) ids.delete(String(recipe.id))
       else if (ids) ids.add(String(recipe.id))
       setFavourited(!favourited)
+      window.dispatchEvent(new CustomEvent(FAVOURITES_CHANGED, { detail: { id: String(recipe.id), favourited: !favourited } }))
     } catch (error) {
       setError(error.message)
     } finally {

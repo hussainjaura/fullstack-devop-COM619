@@ -68,3 +68,6 @@ async function loadFavouriteIds() {
 export function forgetFavouriteIds() {
   favourites = { userId: null, ids: null }
 }
+
+// cards fire this after a favourite changes so the profile list and the other cards update without a reload:
+export const FAVOURITES_CHANGED = 'favourites-changed'
