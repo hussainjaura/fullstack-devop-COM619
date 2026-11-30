@@ -945,9 +945,12 @@ html {
 
 .ingredient-row {
   display: grid;
-  grid-template-columns: 70px 90px 1fr auto;
+  grid-template-columns: 70px 90px minmax(0,1fr) auto;
   gap: 8px;
   margin-bottom: 8px;
+}
+.ingredient-row > * {
+  min-width: 0;
 }
 
 .step-row {
@@ -1503,7 +1506,16 @@ main.container:has(.auth-page) {
   }
 
   .ingredient-row {
-    grid-template-columns: 60px 80px 1fr auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;
+  }
+  .ingredient-row > input[placeholder="Ingredient"] {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .ingredient-row > .remove-btn {
+    grid-column: 3;
+    grid-row: 1;
+    min-height: 44px;
   }
 
   .detail-columns,
