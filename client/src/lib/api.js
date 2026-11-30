@@ -26,6 +26,38 @@ export async function api(path, { body, ...options } = {}) {
   return result
 }
 
+// api() only sends json so the profile picture has its own upload, the body is just the image:
+export async function uploadAvatar(file) {
+  let response
+  try {
+    response = await fetch('/api/me/avatar', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': file.type }, body: file })
+  } catch {
+    throw new Error('Unable to reach the server. Please try again.')
+  }
+  const result = await response.json().catch(() => null)
+  if (!response.ok || result === null) throw new Error(result?.error?.message || 'Your picture could not be uploaded. Please try again.')
+  return result
+}
+
+// shrinks the picture to 256px in the browser first so big phone photos upload quick and fit the 2 MB limit:
+// if the browser cant do it (or in the tests) it just sends the original:
+export async function shrinkImage(file, size = 256) {
+  if (!window.createImageBitmap) return file
+  try {
+    const bitmap = await createImageBitmap(file)
+    // crops the middle square so faces stay in the circle:
+    const side = Math.min(bitmap.width, bitmap.height)
+    const canvas = document.createElement('canvas')
+    canvas.width = size
+    canvas.height = size
+    canvas.getContext('2d').drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, size, size)
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85))
+    return blob || file
+  } catch {
+    return file
+  }
+}
+
 export async function isRecipeSaved(id, signal) {
   // Saved recipes are paginated; an item may not be in the first page.
   let page = 1

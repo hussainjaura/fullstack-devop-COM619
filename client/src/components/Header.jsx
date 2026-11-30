@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth.js'
 import { getPreferences, savePreferences } from '../data/preferences.js'
+import Avatar from './Avatar.jsx'
 
 function Header() {
   // the logged in user comes from the AuthProvider now instead of localStorage:
@@ -105,7 +106,7 @@ function Header() {
           <NavLink to="/" end className="nav-link">Browse</NavLink>
           <NavLink to="/recipes/new" className="btn nav-new">+ New recipe</NavLink>
 
-          {/* the name stays "Dark mode" and aria-pressed says whether it is on: */}
+          {/* the name stays Dark mode and aria-pressed says whether it is on: */}
           <button
             type="button"
             className="theme-toggle"
@@ -131,9 +132,7 @@ function Header() {
           {!loading && (user ? (
             <>
               <NavLink to="/profile" className="nav-account">
-                <span className="avatar header-avatar" aria-hidden="true">
-                  {user.name.charAt(0).toUpperCase()}
-                </span>
+                <Avatar name={user.name} url={user.avatarUrl} className="header-avatar" />
                 <span className="nav-account-label">My profile</span>
               </NavLink>
               <button type="button" className="nav-link nav-logout" disabled={busy} onClick={signOut}>Log out</button>

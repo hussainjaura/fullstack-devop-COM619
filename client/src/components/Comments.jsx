@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../lib/auth.js'
 import { api } from '../lib/api.js'
+import Avatar from './Avatar.jsx'
 
 // shows 2 days ago style this way it looks proffesional: 
 function timeAgo(iso) {
@@ -99,7 +100,7 @@ function Comments({ recipeId, onCountChange }) {
 
       {user ? (
         <form className="comment-form" onSubmit={handleSubmit}>
-          <span className="avatar">{user.name.charAt(0).toUpperCase()}</span>
+          <Avatar name={user.name} url={user.avatarUrl} />
           <textarea
             rows="3"
             placeholder="Share a tip or ask a question"
@@ -123,13 +124,13 @@ function Comments({ recipeId, onCountChange }) {
           const edited = c.updatedAt && c.updatedAt !== c.createdAt
           return (
             <li key={c.id} className={`card comment ${mine ? 'mine' : ''}`}>
-              <span className="avatar">{c.author.name.charAt(0).toUpperCase()}</span>
+              <Avatar name={c.author.name} url={c.author.avatarUrl} />
               <div className="comment-body">
                 <div className="comment-top">
                   <p className="meta">
                     <strong>{c.author.name}</strong> · {timeAgo(c.createdAt)}{edited && ' · edited'}{mine && ' · your comment'}
                   </p>
-                  {/* small chips on the right like the figma comment, delete asks first: */}
+                  {/* small chips on the right like the figma design comment I made earlier, delete asks first: */}
                   {mine && editingId !== c.id && (
                     <div className="comment-actions">
                       {confirmId === c.id ? (

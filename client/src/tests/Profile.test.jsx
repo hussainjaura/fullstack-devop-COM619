@@ -45,3 +45,20 @@ it('edits the profile name and bio', async () => {
   const patch = requests.mock.calls.find(([path, options]) => path === '/api/me' && options?.method === 'PATCH')
   expect(JSON.parse(patch[1].body)).toEqual({ name: 'Hussain J', email: 'test@example.com', bio: 'I like curry' })
 })
+// picking a picture uploads it straight away and the avatar switches from the letter to the picture:
+it('uploads a profile picture', async () => {
+  // jsdom doesnt have these so the preview gets a fake url:
+  URL.createObjectURL = () => 'blob:preview'
+  URL.revokeObjectURL = () => {}
+  const lists = { 'GET /api/me/favorites?page=1&limit=20': page([]), 'GET /api/me/recipes?page=1&limit=20': page([]) }
+  const picture = '/api/users/test-user/avatar?v=1'
+  const requests = mockApi({ ...lists, 'GET /api/me': { data: { ...cook, bio: '' } }, 'PUT /api/me/avatar': { data: { ...cook, avatarUrl: picture } } }, cook)
+  const user = userEvent.setup()
+  const { container } = renderPage(<Profile />)
+  await user.click(await screen.findByRole('button', { name: 'Edit profile' }))
+  await user.upload(screen.getByLabelText('Profile picture'), new File(['png'], 'me.png', { type: 'image/png' }))
+  expect(await screen.findByRole('button', { name: 'Remove picture' })).toBeInTheDocument()
+  expect(container.querySelectorAll(`img[src="${picture}"]`)).toHaveLength(2)
+  const upload = requests.mock.calls.find(([path]) => path === '/api/me/avatar')
+  expect(upload[1]).toMatchObject({ method: 'PUT', headers: { 'Content-Type': 'image/png' } })
+})

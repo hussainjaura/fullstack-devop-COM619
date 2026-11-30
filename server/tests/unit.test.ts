@@ -151,7 +151,7 @@ test("optional authentication preserves viewer identity, ignores expired session
   const user = { id: "11111111-1111-4111-8111-111111111111", name: "Reader", email: "reader@example.com", createdAt: new Date() };
   const request = new Request("http://localhost/api/recipes", { headers: { Cookie: `recipe_session=${"a".repeat(64)}` } });
   const lookup = t.mock.method(pool, "query", async () => ({ rows: [user] }));
-  assert.deepEqual(await optionalUser(request), { ...user, username: "Reader" });
+  assert.deepEqual(await optionalUser(request), { ...user, username: "Reader", avatarUrl: null });
   lookup.mock.mockImplementation(async () => ({ rows: [] }));
   assert.equal(await optionalUser(request), null);
   const outage = new Error("Database unavailable");

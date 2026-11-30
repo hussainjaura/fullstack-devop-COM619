@@ -16,16 +16,22 @@ type ProfileRow = { id: string; name: string; email: string; bio: string; create
 const profileColumns = `id, name, email, bio, created_at AS "createdAt", avatar_updated_at AS "avatarUpdatedAt"`;
 
 /**
+ * the ?v= on the url changes when a new picture is uploaded so the browser doesnt show the old one:
+ * @param id - user id:
+ * @param updatedAt - when the picture was last changed, null if there isnt one:
+ * @returns the url for an img tag or null:
+ */
+export function avatarUrl(id: string, updatedAt: Date | null | undefined) {
+  return updatedAt ? `/api/users/${id}/avatar?v=${updatedAt.getTime()}` : null;
+}
+
+/**
  * @param row - users row without the picture:
- * @returns the profile the client gets, the ?v= on the url changes when a new picture is uploaded so the browser doesnt show the old one:
+ * @returns the profile the client gets:
  */
 function toProfile(row: ProfileRow) {
   const { avatarUpdatedAt, ...rest } = row;
-  return {
-    ...rest,
-    username: row.name,
-    avatarUrl: avatarUpdatedAt ? `/api/users/${row.id}/avatar?v=${avatarUpdatedAt.getTime()}` : null
-  };
+  return { ...rest, username: row.name, avatarUrl: avatarUrl(row.id, avatarUpdatedAt) };
 }
 
 /**

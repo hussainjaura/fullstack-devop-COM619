@@ -2128,3 +2128,11 @@ main.container:has(.auth-page) {
   border-radius: 4px;
   font: inherit;
 }
+
+/* change and remove buttons next to the picture in the edit profile card: */
+.photo-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}

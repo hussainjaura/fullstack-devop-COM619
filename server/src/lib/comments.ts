@@ -7,9 +7,13 @@ import { query } from "./db";
 import { ApiError } from "./errors";
 import { resolveRecipeUuid } from "./recipes";
 
+// builds the same picture url as avatarUrl in profile.ts so comments can show it:
+const avatarSql = `CASE WHEN u.avatar_updated_at IS NULL THEN NULL
+  ELSE '/api/users/' || u.id || '/avatar?v=' || floor(extract(epoch FROM u.avatar_updated_at) * 1000)::bigint END`;
+
 // same shape for every comment so the client always gets the author name and id:
 const commentColumns = `c.id, c.body, c.created_at AS "createdAt", c.updated_at AS "updatedAt",
-  json_build_object('id', u.id, 'name', u.name) AS author`;
+  json_build_object('id', u.id, 'name', u.name, 'avatarUrl', ${avatarSql}) AS author`;
 
 /**
  * @param id - recipe numeric id or uuid:

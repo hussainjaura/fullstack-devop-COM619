@@ -3,6 +3,7 @@ import { Navigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth.js'
 import RecipeList from '../components/RecipeList.jsx'
 import ProfileForm from '../components/ProfileForm.jsx'
+import Avatar from '../components/Avatar.jsx'
 
 export default function Profile() {
   const { user, loading, error } = useAuth()
@@ -12,8 +13,14 @@ export default function Profile() {
   if (error) return <p role="alert">{error}</p>
   if (!user) return <Navigate to="/login" state={{ from: '/profile' }} replace />
   return <div>
-    <h1>My profile</h1>
-    <p>Welcome, {user.name}.</p>
+    {/* big picture next to the name at the top: */}
+    <div className="profile-top">
+      <Avatar name={user.name} url={user.avatarUrl} className="avatar-lg" />
+      <div>
+        <h1>My profile</h1>
+        <p>Welcome, {user.name}.</p>
+      </div>
+    </div>
     {editing
       ? <ProfileForm onDone={() => setEditing(false)} />
       : <button type="button" className="btn btn-outline" onClick={() => setEditing(true)}>Edit profile</button>}
