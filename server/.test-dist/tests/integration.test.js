@@ -224,6 +224,43 @@ const db_1 = require("../src/lib/db");
         strict_1.default.equal(error.status, 400);
         strict_1.default.doesNotMatch(errorText, /stack|node_modules|\.ts:\d+|SELECT .* FROM/i);
     });
+    await t.test("likes are authenticated, retryable, isolated and visible in recipe responses", async () => {
+        const path = `/api/recipes/${recipeId}/like`;
+        const detail = async (cookie) => (await (await api(`/api/recipes/${recipeId}`, "GET", undefined, cookie)).json()).data;
+        strict_1.default.equal((await detail()).likeCount, 0);
+        strict_1.default.equal((await detail()).likedByMe, false);
+        for (const method of ["PUT", "DELETE"]) {
+            strict_1.default.equal((await api(path, method)).status, 401);
+            strict_1.default.equal((await api("/api/recipes/invalid/like", method, undefined, readerCookie)).status, 400);
+            strict_1.default.equal((await api(`/api/recipes/${(0, node_crypto_1.randomUUID)()}/like`, method, undefined, readerCookie)).status, 404);
+            strict_1.default.equal((await api("/api/recipes/9223372036854775807/like", method, undefined, readerCookie)).status, 404);
+        }
+        const concurrent = await Promise.all(Array.from({ length: 5 }, () => api(path, "PUT", undefined, readerCookie)));
+        strict_1.default.ok(concurrent.every(response => response.status === 204));
+        strict_1.default.equal((await detail()).likeCount, 1);
+        strict_1.default.equal((await detail()).likedByMe, false);
+        strict_1.default.equal((await detail(readerCookie)).likedByMe, true);
+        strict_1.default.equal((await detail(authorCookie)).likedByMe, false);
+        strict_1.default.equal((await api(`/api/recipes/${recipeUuid}/like`, "PUT", undefined, authorCookie)).status, 204);
+        strict_1.default.equal((await detail()).likeCount, 2);
+        const list = (await (await api(`/api/recipes?authorId=${authorId}`, "GET", undefined, readerCookie)).json()).data;
+        strict_1.default.equal(list.find((recipe) => recipe.id === recipeId).likedByMe, true);
+        strict_1.default.equal(list.find((recipe) => recipe.id === recipeId).likeCount, 2);
+        const own = (await (await api("/api/me/recipes", "GET", undefined, authorCookie)).json()).data;
+        strict_1.default.equal(own.find((recipe) => recipe.id === recipeId).likedByMe, true);
+        strict_1.default.equal((await (await api("/api/me/favorites", "GET", undefined, readerCookie)).json()).pagination.total, 0);
+        for (let attempt = 0; attempt < 2; attempt++)
+            strict_1.default.equal((await api(path, "DELETE", undefined, readerCookie)).status, 204);
+        strict_1.default.equal((await detail(readerCookie)).likedByMe, false);
+        strict_1.default.equal((await detail(authorCookie)).likedByMe, true);
+        strict_1.default.equal((await detail()).likeCount, 1);
+        const patched = await api(`/api/recipes/${recipeId}`, "PATCH", { servings: 3 }, authorCookie);
+        strict_1.default.equal((await patched.json()).data.likedByMe, true);
+        strict_1.default.equal((await detail(`recipe_session=${"f".repeat(64)}`)).likedByMe, false);
+        strict_1.default.equal((await api(path, "PUT", undefined, `recipe_session=${"f".repeat(64)}`)).status, 401);
+        const blocked = await fetch(new URL(path, base), { method: "PUT", headers: { Origin: "https://untrusted.example", Cookie: readerCookie } });
+        strict_1.default.equal(blocked.status, 403);
+    });
     /** Exercises retryable favorites and cascade deletion; removes the recipe and rejects on failure. */
     await t.test("favorites are idempotent, private and cascade on recipe deletion", async () => {
         strict_1.default.equal((await api(`/api/recipes/${recipeId}/favorite`, "PUT")).status, 401);
@@ -247,6 +284,7 @@ const db_1 = require("../src/lib/db");
         strict_1.default.equal(account.status, 201, await account.clone().text());
         const cascadeUser = (await account.json()).data;
         const cascadeCookie = account.headers.get("set-cookie").split(";")[0];
+        strict_1.default.equal((await api(`/api/recipes/${recipeId}/like`, "PUT", undefined, cascadeCookie)).status, 204);
         strict_1.default.equal((await api(`/api/recipes/${recipeId}/favorite`, "PUT", undefined, cascadeCookie)).status, 204);
         const beforeDelete = await pool.query(`SELECT
       (SELECT count(*)::int FROM sessions WHERE user_id = $1) AS sessions,
@@ -254,12 +292,14 @@ const db_1 = require("../src/lib/db");
         strict_1.default.equal(beforeDelete.rows[0].sessions, 1);
         strict_1.default.equal(beforeDelete.rows[0].favorites, 1);
         await pool.query("DELETE FROM users WHERE id = $1", [cascadeUser.id]);
+        strict_1.default.equal((await pool.query("SELECT 1 FROM recipe_likes WHERE user_id = $1", [cascadeUser.id])).rowCount, 0);
         const afterDelete = await pool.query(`SELECT
       (SELECT count(*)::int FROM sessions WHERE user_id = $1) AS sessions,
       (SELECT count(*)::int FROM favorites WHERE user_id = $1) AS favorites`, [cascadeUser.id]);
         strict_1.default.equal(afterDelete.rows[0].sessions, 0);
         strict_1.default.equal(afterDelete.rows[0].favorites, 0);
         strict_1.default.equal((await api(`/api/recipes/${recipeId}`, "DELETE", undefined, authorCookie)).status, 204);
+        strict_1.default.equal((await pool.query("SELECT 1 FROM recipe_likes WHERE recipe_id = $1", [recipeUuid])).rowCount, 0);
         strict_1.default.equal((await api(`/api/recipes/${recipeId}`)).status, 404);
         strict_1.default.equal((await (await api("/api/me/favorites", "GET", undefined, readerCookie)).json()).pagination.total, 0);
         strict_1.default.equal((await api(`/api/recipes/${recipeId}/favorite`, "PUT", undefined, readerCookie)).status, 404);
@@ -290,7 +330,7 @@ const db_1 = require("../src/lib/db");
     });
     await t.test("database constraints, migration history, numeric IDs and root API index", async () => {
         const migrations = await pool.query("SELECT name, checksum FROM schema_migrations ORDER BY name");
-        strict_1.default.deepEqual(migrations.rows.map(row => row.name), ["001_initial.sql", "002_recipe_public_ids.sql"]);
+        strict_1.default.deepEqual(migrations.rows.map(row => row.name), ["001_initial.sql", "002_recipe_public_ids.sql", "003_import_foodcom_recipes.sql", "004_recipe_likes.sql", "005_recipe_comments.sql"]);
         strict_1.default.ok(migrations.rows.every(row => /^[a-f0-9]{64}$/.test(row.checksum)));
         const ids = await pool.query("SELECT count(*)::int AS count, count(DISTINCT public_id)::int AS unique_count FROM recipes");
         strict_1.default.equal(ids.rows[0].count, ids.rows[0].unique_count);
@@ -319,14 +359,14 @@ const db_1 = require("../src/lib/db");
         to_regclass('public.schema_migrations')::text AS migration_table`);
             strict_1.default.equal(state.rows[0].users_table, null, "migration database must be empty");
             strict_1.default.equal(state.rows[0].migration_table, null, "migration database must be empty");
-            const env = { ...process.env, DATABASE_URL: freshDatabase };
+            const env = { ...process.env, DATABASE_URL: freshDatabase, DATABASE_URL_UNPOOLED: freshDatabase };
             const run = () => (0, node_child_process_1.execFileSync)(process.execPath, ["--experimental-strip-types", "scripts/migrate.ts"], {
                 cwd: process.cwd(), env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]
             });
             strict_1.default.match(run(), /Applied 001_initial\.sql/);
             strict_1.default.match(run(), /Database is up to date/);
             const migrations = await freshPool.query("SELECT name FROM schema_migrations ORDER BY name");
-            strict_1.default.deepEqual(migrations.rows.map(row => row.name), ["001_initial.sql", "002_recipe_public_ids.sql"]);
+            strict_1.default.deepEqual(migrations.rows.map(row => row.name), ["001_initial.sql", "002_recipe_public_ids.sql", "003_import_foodcom_recipes.sql", "004_recipe_likes.sql", "005_recipe_comments.sql"]);
             const publicId = await freshPool.query(`SELECT is_identity FROM information_schema.columns
         WHERE table_schema = 'public' AND table_name = 'recipes' AND column_name = 'public_id'`);
             strict_1.default.equal(publicId.rows[0].is_identity, "YES");
@@ -345,7 +385,8 @@ const db_1 = require("../src/lib/db");
         strict_1.default.equal(response.status, 503);
     });
     await t.test("migration reruns are a no-op and checksum mismatches fail", async () => {
-        const env = { ...process.env, DATABASE_URL: database };
+        // Override both URLs so a local Neon production URL cannot leak into test migrations.
+        const env = { ...process.env, DATABASE_URL: database, DATABASE_URL_UNPOOLED: database };
         const runMigration = () => (0, node_child_process_1.execFileSync)(process.execPath, ["--experimental-strip-types", "scripts/migrate.ts"], {
             cwd: process.cwd(), env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]
         });
@@ -374,7 +415,7 @@ const db_1 = require("../src/lib/db");
         const lockClient = await pool.connect();
         await lockClient.query("SELECT pg_advisory_lock(6192026)");
         const child = (0, node_child_process_1.spawn)(process.execPath, ["--experimental-strip-types", "scripts/migrate.ts"], {
-            cwd: process.cwd(), env: { ...process.env, DATABASE_URL: database }, stdio: ["ignore", "pipe", "pipe"]
+            cwd: process.cwd(), env: { ...process.env, DATABASE_URL: database, DATABASE_URL_UNPOOLED: database }, stdio: ["ignore", "pipe", "pipe"]
         });
         let childOutput = "";
         child.stdout.setEncoding("utf8").on("data", chunk => { childOutput += chunk; });
@@ -433,7 +474,7 @@ const db_1 = require("../src/lib/db");
         await pool.query("INSERT INTO auth_rate_limits (key, attempts, reset_at) VALUES ($1, 1, now() - interval '1 minute'), ($2, 1, now() + interval '1 hour')", [expiredLimitKey, activeLimitKey]);
         try {
             const result = (0, node_child_process_1.execFileSync)(process.execPath, ["--experimental-strip-types", "scripts/cleanup.ts"], {
-                cwd: process.cwd(), env: { ...process.env, DATABASE_URL: database }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]
+                cwd: process.cwd(), env: { ...process.env, DATABASE_URL: database, DATABASE_URL_UNPOOLED: database }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]
             });
             strict_1.default.match(result, /Removed/);
             strict_1.default.equal((await pool.query("SELECT 1 FROM sessions WHERE token_hash = $1", [expiredTokenHash])).rowCount, 0);

@@ -1,12 +1,25 @@
-import { Link, NavLink } from 'react-router-dom'
 import { useRef, useState } from 'react'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth.js'
 import { getPreferences, savePreferences } from '../data/preferences.js'
+import Avatar from './Avatar.jsx'
 
 function Header() {
+  // the logged in user comes from the AuthProvider now instead of localStorage:
+  // so the header changes straight away after logging in or out:
   const { user, loading, logout } = useAuth()
+  const navigate = useNavigate()
+  const [query, setQuery] = useState('')
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
+
+  // the header search sends you to the home page with ?q= in the url;
+  // the home page reads it so the recipes are already filtered when it opens;
+  function handleSearch(e) {
+    e.preventDefault()
+    navigate(query.trim() ? `/?q=${encodeURIComponent(query.trim())}` : '/')
+  }
+
   const [darkMode, setDarkMode] = useState(
     () => getPreferences().darkMode
   )
@@ -60,6 +73,16 @@ function Header() {
           <img src="/logo.svg" alt="" width="36" height="36" />
           solent spoon
         </Link>
+        {/* search box in the middle of the header like the figma desktop screens: */}
+        <form className="header-search" role="search" onSubmit={handleSearch}>
+          <input
+            type="search"
+            placeholder="Search recipes, ingredients, cooks"
+            aria-label="Search all recipes"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </form>
 
         <button
           type="button"
@@ -83,7 +106,7 @@ function Header() {
           <NavLink to="/" end className="nav-link">Browse</NavLink>
           <NavLink to="/recipes/new" className="btn nav-new">+ New recipe</NavLink>
 
-          {/* the name stays "Dark mode" and aria-pressed says whether it is on: */}
+          {/* the name stays Dark mode and aria-pressed says whether it is on: */}
           <button
             type="button"
             className="theme-toggle"
@@ -105,12 +128,11 @@ function Header() {
           </button>
 
           {/* logged in users get their avatar instead of the log in and sign up links: */}
+          {/* nothing shows until the session check is done so the buttons don't flash: */}
           {!loading && (user ? (
             <>
               <NavLink to="/profile" className="nav-account">
-                <span className="avatar header-avatar" aria-hidden="true">
-                  {user.name.charAt(0).toUpperCase()}
-                </span>
+                <Avatar name={user.name} url={user.avatarUrl} className="header-avatar" />
                 <span className="nav-account-label">My profile</span>
               </NavLink>
               <button type="button" className="nav-link nav-logout" disabled={busy} onClick={signOut}>Log out</button>
