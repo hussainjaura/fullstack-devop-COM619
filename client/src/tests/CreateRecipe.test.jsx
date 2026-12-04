@@ -71,6 +71,14 @@ describe('Create recipe page', () => {
     expect(screen.getAllByPlaceholderText('Ingredient')).toHaveLength(2)
   })
 
+  // the x button next to a row should take that row away:
+  it('removes an ingredient row', async () => {
+    const user = userEvent.setup()
+    renderCreateRecipe()
+    await user.click(screen.getByRole('button', { name: 'Remove ingredient 1' }))
+    expect(screen.queryAllByPlaceholderText('Ingredient')).toHaveLength(0)
+  })
+
   it('shows an error when saving without a title, ingredient and step', async () => {
     // ARRANGE
     const user = userEvent.setup()

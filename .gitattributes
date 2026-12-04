@@ -1,0 +1,2 @@
+# migrations are checksummed so they must stay lf even on windows or db:migrate says they changed:
+*.sql text eol=lf

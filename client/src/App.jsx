@@ -1,5 +1,6 @@
 import { Routes, Route, Link } from 'react-router-dom'
 import Header from './components/Header.jsx'
+import BottomNav from './components/BottomNav.jsx'
 import Home from './pages/Home.jsx'
 import RecipeDetail from './pages/RecipeDetail.jsx'
 import Login from './pages/Login.jsx'
@@ -36,10 +37,14 @@ function App() {
           <nav className="footer-links" aria-label="Footer">
             <Link to="/">Browse recipes</Link>
             <Link to="/recipes/new">Share a recipe</Link>
+            {/* kept the repo link from my old footer; */}
+            <a href="https://github.com/hussainjaura/fullstack-devop-COM619" target="_blank" rel="noreferrer">Source on GitHub</a>
           </nav>
           <span className="footer-licence">Licensed under Apache 2.0</span>
         </div>
       </footer>
+      {/* shows the bottom bar on phones like figma; */}
+      <BottomNav />
     </AuthProvider>
   )
 }

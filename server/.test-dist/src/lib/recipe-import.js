@@ -4,7 +4,12 @@ exports.csvRecords = csvRecords;
 exports.parseRVector = parseRVector;
 exports.mapRecipeRow = mapRecipeRow;
 const node_string_decoder_1 = require("node:string_decoder");
-/** Reads CSV records without splitting quoted commas or embedded newlines. */
+/**
+ * Reads CSV records without splitting quoted commas or embedded newlines.
+ * @param stream - Input bytes; consumed incrementally without writing files.
+ * @returns Async records of decoded cells, including the header row.
+ * @throws If the stream fails or ends inside a quoted field.
+ */
 async function* csvRecords(stream) {
     let row = [];
     let field = "";
@@ -83,7 +88,12 @@ async function* csvRecords(stream) {
         yield row;
     }
 }
-/** Parses the R-style character vectors used by the source export; all values remain untrusted data. */
+/**
+ * Parses source R-style vectors as data, never executable code.
+ * @param value - Exported cell containing a vector or scalar.
+ * @returns Decoded values with null placeholders; no external side effects.
+ * @throws For malformed quoted vector items.
+ */
 function parseRVector(value) {
     const input = value.trim();
     if (!input || input === "NA")
@@ -122,7 +132,9 @@ function parseRVector(value) {
     }
     return result;
 }
+/** @param value - Source cell. @returns Null for missing values; otherwise unchanged, without writes. */
 const scalar = (value) => !value || value === "NA" ? null : value;
+/** @param value - Source numeric cell. @returns A finite number or null, without writes. */
 const numberValue = (value) => {
     const normalized = scalar(value);
     if (normalized === null)
@@ -130,6 +142,7 @@ const numberValue = (value) => {
     const n = Number(normalized);
     return Number.isFinite(n) ? n : null;
 };
+/** @param value - Source ISO duration. @returns Rounded minutes capped to API bounds, or zero; no writes. */
 function durationMinutes(value) {
     if (!value || value === "NA")
         return 0;
@@ -138,13 +151,20 @@ function durationMinutes(value) {
         return 0;
     return Math.min(10080, (Number(match[1] ?? 0) * 1440) + (Number(match[2] ?? 0) * 60) + Number(match[3] ?? 0) + (Number(match[4] ?? 0) >= 30 ? 1 : 0));
 }
-/** Maps a named source row into API-compatible recipe columns and retains every original field in sourceData. */
+/**
+ * Maps source columns into API-compatible fields while retaining original data.
+ * @param headers - CSV column names in source order.
+ * @param cells - Decoded cells at matching positions.
+ * @returns A normalized recipe, or null for missing identity/title; performs no I/O.
+ * @throws For malformed source vectors.
+ */
 function mapRecipeRow(headers, cells) {
     const sourceData = Object.fromEntries(headers.map((key, i) => [key, scalar(cells[i])]));
     const id = sourceData.RecipeId;
     const title = sourceData.Name?.trim();
     if (!id || !/^\d+$/.test(id) || !title)
         return null;
+    /** @param field - Source column name. @returns Its vector, with contextual errors and no writes. */
     const vector = (field) => {
         try {
             return parseRVector(sourceData[field] ?? "");
@@ -153,9 +173,14 @@ function mapRecipeRow(headers, cells) {
             throw new Error(`Malformed R vector in ${field} for source recipe ${id}.`);
         }
     };
-    const parts = vector("RecipeIngredientParts").filter((v) => !!v?.trim());
+    const parts = vector("RecipeIngredientParts");
     const quantities = vector("RecipeIngredientQuantities");
-    const ingredients = parts.slice(0, 100).map((name, i) => ({ name: name.trim().slice(0, 120), quantity: (quantities[i] ?? "to taste")?.trim().slice(0, 40) || "to taste", unit: "" }));
+    // Pair before removing blank names so a missing source item cannot shift later quantities.
+    const ingredients = parts.flatMap((name, i) => name?.trim() ? [{
+            name: name.trim().slice(0, 120),
+            quantity: (quantities[i] ?? "to taste").trim().slice(0, 40) || "to taste",
+            unit: ""
+        }] : []).slice(0, 100);
     if (!ingredients.length)
         ingredients.push({ name: "See original recipe", quantity: "1", unit: "" });
     const instructions = vector("RecipeInstructions").filter((v) => !!v?.trim()).slice(0, 100).map(v => v.trim().slice(0, 2000));

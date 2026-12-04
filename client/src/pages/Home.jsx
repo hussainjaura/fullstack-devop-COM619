@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import RecipeList from '../components/RecipeList.jsx'
 import { useAuth } from '../lib/auth.js'
 
+// the filter chips from the figma home page:
+// each chip is now a tag or a max time that gets sent to the recipes api:
 const filters = [
   { label: 'All' },
   { label: 'Breakfast', tag: 'breakfast' },
@@ -12,15 +14,21 @@ const filters = [
   { label: 'Curries', tag: 'curries' },
 ]
 
-export default function Home() {
-  const [search, setSearch] = useState('')
-  const [query, setQuery] = useState('')
+function Home() {
+  // the search lives in the url as ?q= so the header search box can fill it in:
+  const [params, setParams] = useSearchParams()
+  const search = params.get('q') || ''
+  // replace stops every letter you type being added to the back button history;
+  const setSearch = (value) => setParams(value ? { q: value } : {}, { replace: true })
+  // query is what actually gets sent to the api, it starts with whatever is in the url:
+  const [query, setQuery] = useState(search.trim())
   const [activeFilter, setActiveFilter] = useState('All')
   const [sortBy, setSortBy] = useState('newest')
-  const filter = filters.find(item => item.label === activeFilter)
+  const filter = filters.find((f) => f.label === activeFilter)
   const navigate = useNavigate()
   const { user, loading } = useAuth()
 
+  // waits 300ms after you stop typing before searching so the api doesn't get a request for every letter:
   useEffect(() => {
     const timer = setTimeout(() => setQuery(search.trim()), 300)
     return () => clearTimeout(timer)
@@ -34,6 +42,9 @@ export default function Home() {
 
   return (
     <section>
+      {/* banner at the top of the home page: */}
+      {/* same words and two buttons as the figma hero, the photo box is on the right; */}
+      {/* buttons not links so the recipe card tests still only count the cards: */}
       <div className="hero">
         <div className="hero-text">
           <h1>Find something good to cook tonight.</h1>
@@ -120,11 +131,19 @@ export default function Home() {
           >{item.label}</button>)}
         </div>
       </div>
+      {/* RecipeList does the fetching, loading message and paging now: */}
+      {/* the key resets it back to page 1 when the search, chip or sort changes: */}
       <RecipeList
         key={JSON.stringify([query, activeFilter, sortBy])}
-        endpoint="/recipes" query={query} tag={filter.tag} maxTime={filter.maxTime} sort={sortBy}
+        endpoint="/recipes"
+        query={query}
+        tag={filter.tag}
+        maxTime={filter.maxTime}
+        sort={sortBy}
         emptyMessage={activeFilter === 'All' ? 'No recipes yet.' : `No ${activeFilter.toLowerCase()} recipes yet.`}
       />
     </section>
   )
 }
+
+export default Home
