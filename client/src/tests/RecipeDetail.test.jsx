@@ -102,4 +102,24 @@ describe('Recipe detail page', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Recipe not found.')
   })
+  // fractions used to come out wrong like 0.5/2 cup so they stay as fractions now:
+  it('scales fractions and leaves amounts alone at the starting servings', async () => {
+    const user = userEvent.setup()
+    mockApi({ 'GET /api/recipes/3': { data: { ...pasta, id: 3, ingredients: [
+      { name: 'flour', quantity: '1 1/2', unit: 'cups' },
+      { name: 'milk', quantity: '1/2', unit: 'cup' },
+      { name: 'salt', quantity: '0.25', unit: 'tsp' },
+    ] } } })
+    renderPage(<Routes><Route path="/recipes/:id" element={<RecipeDetail />} /></Routes>, ['/recipes/3'])
+
+    expect(await screen.findByText('0.25 tsp')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'More servings' }))
+    await user.click(screen.getByRole('button', { name: 'More servings' }))
+    expect(screen.getByText('3 cups')).toBeInTheDocument()
+    expect(screen.getByText('1 cup')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Fewer servings' }))
+    await user.click(screen.getByRole('button', { name: 'Fewer servings' }))
+    await user.click(screen.getByRole('button', { name: 'Fewer servings' }))
+    expect(screen.getByText('1/4 cup')).toBeInTheDocument()
+  })
 })

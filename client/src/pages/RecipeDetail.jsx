@@ -39,9 +39,27 @@ function FavoriteButton({ id }) {
 }
 
 // scales the number at the start of an amount so "200 g" for 4 becomes "100 g" for 2;
-// rounds to one decimal place and leaves amounts like "½" alone because they have no plain number;
+// it reads "1 1/2" and "1/2" as well now, before it only grabbed the first number so 1 1/2 doubled into 2 1/2;
+// leaves amounts like "½" alone because they have no plain number;
 function scaleAmount(amount, factor) {
-  return amount.replace(/^\d+(\.\d+)?/, (num) => String(Math.round(Number(num) * factor * 10) / 10))
+  if (factor === 1) return amount
+  return amount.replace(/^(\d+ \d+\/\d+|\d+\/\d+|\d+(\.\d+)?)/, (num) => {
+    const [whole, frac] = num.includes(' ') ? num.split(' ') : ['0', num]
+    const [top, bottom = 1] = frac.split('/').map(Number)
+    const value = (Number(whole) + top / bottom) * factor
+    return num.includes('/') ? toFraction(value) : String(Math.round(value * 100) / 100)
+  })
+}
+
+// turns 2.5 back into "2 1/2", goes to the nearest 1/24 so halves thirds quarters and eighths all work;
+function toFraction(value) {
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a)
+  const parts = Math.round(value * 24)
+  const whole = Math.floor(parts / 24)
+  const rest = parts % 24
+  if (!rest) return String(whole)
+  const d = gcd(rest, 24)
+  return `${whole ? whole + ' ' : ''}${rest / d}/${24 / d}`
 }
 
 // the recipe comes from the api now instead of the placeholder data:

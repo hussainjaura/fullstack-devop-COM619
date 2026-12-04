@@ -1,7 +1,7 @@
 // tests for the like button and the comments on the recipe page:
 // same as the other recipe tests the router starts on the recipe url and the api is faked:
 
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Routes, Route } from 'react-router-dom'
 import RecipeDetail from '../pages/RecipeDetail.jsx'
@@ -98,5 +98,30 @@ describe('Comments', () => {
 
     expect(await screen.findByText('Better with less chilli.')).toBeInTheDocument()
     expect(screen.getByText(/edited/)).toBeInTheDocument()
+  })
+  // posting before the comments had loaded used to get wiped when the slow GET came back:
+  it('waits for the comments to load before you can post', async () => {
+    const user = userEvent.setup()
+    let finishLoading
+    let initialRequest = true
+    const requests = renderRecipe(cook, [oldComment])
+    const fallback = requests.getMockImplementation()
+    requests.mockImplementation((path, options = {}) => {
+      if (initialRequest && path === '/api/recipes/4/comments' && !options.method) {
+        initialRequest = false
+        return new Promise(resolve => { finishLoading = () => resolve(response(page([oldComment]))) })
+      }
+      return fallback(path, options)
+    })
+
+    await user.type(await screen.findByLabelText('Write a comment'), 'Lovely with rice.')
+    expect(screen.getByRole('button', { name: 'Post comment' })).toBeDisabled()
+    await act(async () => finishLoading())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Post comment' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Post comment' }))
+
+    expect(await screen.findByText('Lovely with rice.')).toBeInTheDocument()
+    expect(screen.getByText('Too spicy for me.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Comments (2)' })).toBeInTheDocument()
   })
 })

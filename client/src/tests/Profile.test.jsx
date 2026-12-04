@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, within, waitFor } from '@testing-library/react'
 import { Routes, Route } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 import Profile from '../pages/Profile.jsx'
@@ -61,4 +61,24 @@ it('uploads a profile picture', async () => {
   expect(container.querySelectorAll(`img[src="${picture}"]`)).toHaveLength(2)
   const upload = requests.mock.calls.find(([path]) => path === '/api/me/avatar')
   expect(upload[1]).toMatchObject({ method: 'PUT', headers: { 'Content-Type': 'image/png' } })
+})
+// 21 favourites means page 2 only has one, taking it off should go back to page 1 instead of a blank page:
+it('goes back a page when the last favourite on a page is removed', async () => {
+  const twenty = Array.from({ length: 20 }, (_, i) => ({ ...pasta, id: 100 + i, title: `Recipe ${i}` }))
+  let removed = false
+  mockApi({
+    'GET /api/me/recipes?page=1&limit=20': page([]),
+    'GET /api/me/favorites?page=1&limit=20': () => response(page(twenty, removed ? 1 : 2)),
+    'GET /api/me/favorites?page=2&limit=20': () => response(removed ? { ...page([]), pagination: { page: 2, limit: 20, total: 20, totalPages: 1 } } : page([curry], 2)),
+    'GET /api/me/favorites?limit=100&page=1': page([...twenty, curry]),
+    'DELETE /api/recipes/4/favorite': () => { removed = true; return response(null, 204) },
+  }, cook)
+  const user = userEvent.setup()
+  renderPage(<Profile />)
+  const favourites = await screen.findByRole('region', { name: 'Favourite recipes' })
+  await user.click(await within(favourites).findByRole('button', { name: 'Next' }))
+  const star = await within(favourites).findByRole('button', { name: 'Favourite Chickpea Curry' })
+  await waitFor(() => expect(star).toBeEnabled())
+  await user.click(star)
+  expect(await within(favourites).findByRole('heading', { name: 'Recipe 0' })).toBeInTheDocument()
 })
