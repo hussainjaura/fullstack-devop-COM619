@@ -91,4 +91,23 @@ describe('Comments', () => {
     expect(await screen.findByText('Better with less chilli.')).toBeInTheDocument()
     expect(screen.getByText(/edited/)).toBeInTheDocument()
   })
+  // posting before the comments had loaded used to get wiped when the slow GET came back:
+  it('waits for the comments to load before you can post', async () => {
+    const user = userEvent.setup()
+    let finishLoading
+    const requests = renderRecipe(cook)
+    const fallback = requests.getMockImplementation()
+    requests.mockImplementation((path, options = {}) => path === '/api/recipes/4/comments' && !options.method
+      ? new Promise(resolve => { finishLoading = () => resolve(response({ data: [oldComment] })) })
+      : fallback(path, options))
+
+    await user.type(await screen.findByLabelText('Write a comment'), 'Lovely with rice.')
+    expect(screen.getByRole('button', { name: 'Post comment' })).toBeDisabled()
+    finishLoading()
+    await user.click(await screen.findByRole('button', { name: 'Post comment', disabled: false }))
+
+    expect(await screen.findByText('Lovely with rice.')).toBeInTheDocument()
+    expect(screen.getByText('Too spicy for me.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Comments (2)' })).toBeInTheDocument()
+  })
 })
