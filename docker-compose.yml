@@ -24,7 +24,7 @@ services:
     image: com619-server:latest
     command: ["node", "--experimental-strip-types", "scripts/migrate.ts"]
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-recipes}
+      DATABASE_URL: ${DATABASE_URL}
     depends_on:
       db:
         condition: service_healthy
@@ -35,7 +35,7 @@ services:
     image: com619-server:latest
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-recipes}
+      DATABASE_URL: ${DATABASE_URL}
       # Must match the address you open in the browser (the client container below).
       APP_URL: ${APP_URL:-http://localhost:8080}
       RATE_LIMIT_SECRET: ${RATE_LIMIT_SECRET:?Set RATE_LIMIT_SECRET in .env (32+ random characters)}
