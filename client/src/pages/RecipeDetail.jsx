@@ -7,6 +7,7 @@ import { getPreferences, formatTemperature } from '../data/preferences.js'
 import { useApi } from '../lib/useApi.js'
 import { useAuth } from '../lib/auth.js'
 import { api, isRecipeSaved, forgetFavouriteIds } from '../lib/api.js'
+import DeleteRecipeDialog from '../components/DeleteRecipeDialog.jsx'
 
 // save button that talks to the favourites api, only logged in users get this one:
 function FavoriteButton({ id }) {
@@ -90,32 +91,35 @@ function RecipeDetail() {
     <section className="recipe-detail">
       <Link to="/" className="back-link">← Back to recipes</Link>
 
-      {/* green bar at the top from figma so you know it is your recipe; */}
-      {/* it goes red while it asks if you are sure about deleting: */}
       {isMine && (
-        <div className={`owner-bar ${confirmDelete ? 'confirming' : ''}`}>
-          <span className="owner-label">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              {confirmDelete ? <><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.5v.01" /></> : <><circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.5 2.5L16 9.5" /></>}
-            </svg>
-            {confirmDelete ? 'Delete this recipe? This cannot be undone.' : 'Your recipe'}
-          </span>
-          <div className="owner-actions">
-            {confirmDelete ? (
-              <>
-                <button type="button" className="owner-btn" disabled={deleting} onClick={() => setConfirmDelete(false)}>Cancel</button>
-                <button type="button" className="owner-btn danger solid" disabled={deleting} onClick={handleDelete}>{deleting ? 'Deleting…' : 'Yes, delete'}</button>
-              </>
-            ) : (
-              <button type="button" className="owner-btn danger" onClick={() => setConfirmDelete(true)}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>
+        <>
+          <div className="owner-bar">
+            <span className="owner-label">Your recipe</span>
+            <div className="owner-actions">
+              <button
+                type="button"
+                className="owner-btn danger"
+                onClick={() => {
+                  setDeleteError(null)
+                  setConfirmDelete(true)
+                }}
+              >
                 Delete recipe
               </button>
-            )}
+            </div>
           </div>
-        </div>
+
+          {confirmDelete && (
+            <DeleteRecipeDialog
+              title={recipe.title}
+              busy={deleting}
+              error={deleteError}
+              onCancel={() => setConfirmDelete(false)}
+              onConfirm={handleDelete}
+            />
+          )}
+        </>
       )}
-      {deleteError && <p role="alert" className="form-error">{deleteError}</p>}
 
       {/* photo on the left and the title and info on the right like in figma: */}
       <div className="detail-top">

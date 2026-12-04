@@ -2148,3 +2148,42 @@ main.container:has(.auth-page) {
   gap: 8px;
   margin-left: auto;
 }
+/* confirmation before deleting your recipe */
+.delete-dialog {
+  box-sizing: border-box;
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  margin: auto;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 30%);
+}
+
+.delete-dialog::backdrop {
+  background: rgb(0 0 0 / 65%);
+}
+
+.delete-dialog h2 {
+  margin: 0 0 12px;
+}
+
+.delete-dialog p {
+  overflow-wrap: anywhere;
+}
+
+.delete-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.delete-dialog-confirm {
+  background: #b42318;
+  color: white;
+}
