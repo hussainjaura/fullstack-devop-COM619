@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../lib/auth.js'
 import { api } from '../lib/api.js'
@@ -31,32 +31,49 @@ function Comments({ recipeId, onCountChange }) {
   const [confirmId, setConfirmId] = useState(null)
   // stops double clicks sending the same thing twice:
   const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
+  const [page, setPage] = useState(1)
+  const [version, setVersion] = useState(0)
+  const [loadedKey, setLoadedKey] = useState(null)
+  const [total, setTotal] = useState(0)
+  const [totalPages, setTotalPages] = useState(0)
+  const requestKey = `${page}-${version}`
+  const loading = loadedKey !== requestKey
+  const currentLoadError = loadError?.key === requestKey ? loadError.message : null
 
   useEffect(() => {
     const controller = new AbortController()
-    api(`/recipes/${recipeId}/comments`, { signal: controller.signal }).then(
-      result => { if (!controller.signal.aborted) { setComments(result.data); onCountChange?.(result.data.length) } },
-      failure => { if (!controller.signal.aborted) setLoadError(failure.message) },
+    api(`/recipes/${recipeId}/comments${page === 1 ? '' : `?page=${page}`}`, { signal: controller.signal }).then(
+      result => {
+        if (controller.signal.aborted) return
+        const count = result.pagination.total
+        const pages = result.pagination.totalPages
+        if (page > Math.max(1, pages)) { setPage(Math.max(1, pages)); return }
+        setComments(result.data)
+        setTotal(count)
+        setTotalPages(pages)
+        onCountChange?.(count)
+        setLoadedKey(requestKey)
+      },
+      failure => { if (!controller.signal.aborted) setLoadError({ key: requestKey, message: failure.message }) },
     )
     return () => controller.abort()
-  }, [recipeId, onCountChange])
-
-  // saves the new list and tells the recipe page the new count:
-  function update(list) {
-    setComments(list)
-    onCountChange?.(list.length)
-  }
+  }, [recipeId, onCountChange, page, requestKey])
 
   // every button below goes through this so the busy and error stuff is in one place:
   async function send(action) {
+    if (pending.current || loading) return
+    pending.current = true
     setBusy(true)
     setError(null)
     try {
       await action()
+      setVersion(v => v + 1)
     } catch (failure) {
       setError(failure.message)
     } finally {
       setBusy(false)
+      pending.current = false
     }
   }
 
@@ -65,9 +82,13 @@ function Comments({ recipeId, onCountChange }) {
     // empty comments are ignored:
     if (!text.trim()) return
     send(async () => {
-      const result = await api(`/recipes/${recipeId}/comments`, { method: 'POST', body: { body: text.trim() } })
-      update([...comments, result.data])
+      await api(`/recipes/${recipeId}/comments`, { method: 'POST', body: { body: text.trim() } })
       setText('')
+      // Other people may have posted since this page loaded. Read the current
+      // total before selecting the last page, where the new comment belongs.
+      // If that read fails, the normal refresh below exposes a retryable error.
+      const latest = await api(`/recipes/${recipeId}/comments`).catch(() => null)
+      setPage(Math.max(1, latest?.pagination.totalPages ?? page))
     })
   }
 
@@ -80,8 +101,7 @@ function Comments({ recipeId, onCountChange }) {
   function saveEdit(id) {
     if (!editText.trim()) return
     send(async () => {
-      const result = await api(`/recipes/${recipeId}/comments/${id}`, { method: 'PATCH', body: { body: editText.trim() } })
-      update(comments.map((c) => (c.id === id ? result.data : c)))
+      await api(`/recipes/${recipeId}/comments/${id}`, { method: 'PATCH', body: { body: editText.trim() } })
       setEditingId(null)
     })
   }
@@ -89,14 +109,13 @@ function Comments({ recipeId, onCountChange }) {
   function remove(id) {
     send(async () => {
       await api(`/recipes/${recipeId}/comments/${id}`, { method: 'DELETE' })
-      update(comments.filter((c) => c.id !== id))
       setConfirmId(null)
     })
   }
 
   return (
     <section className="comments" id="comments">
-      <h2>Comments ({comments.length})</h2>
+      <h2>Comments ({total})</h2>
 
       {user ? (
         <form className="comment-form" onSubmit={handleSubmit}>
@@ -108,14 +127,15 @@ function Comments({ recipeId, onCountChange }) {
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
-          <button type="submit" className="btn btn-primary" disabled={busy}>Post comment</button>
+          <button type="submit" className="btn btn-primary" disabled={busy || loading}>Post comment</button>
         </form>
       ) : (
         <p className="meta"><Link to="/login" className="back-link">Log in</Link> to leave a comment.</p>
       )}
 
       {error && <p role="alert" className="form-error">{error}</p>}
-      {loadError && <p className="meta">Comments could not be loaded right now.</p>}
+      {loading && !currentLoadError && <p role="status">Loading comments…</p>}
+      {currentLoadError && <p role="alert">Comments could not be loaded right now. <button type="button" onClick={() => setVersion(v => v + 1)}>Retry comments</button></p>}
 
       <ul className="comment-list">
         {comments.map((c) => {
@@ -137,12 +157,12 @@ function Comments({ recipeId, onCountChange }) {
                         <>
                           <span className="confirm-text">Delete this comment?</span>
                           <button type="button" className="chip-btn" onClick={() => setConfirmId(null)}>Cancel</button>
-                          <button type="button" className="chip-btn danger" disabled={busy} onClick={() => remove(c.id)}>Yes, delete</button>
+                          <button type="button" className="chip-btn danger" disabled={busy || loading} onClick={() => remove(c.id)}>Yes, delete</button>
                         </>
                       ) : (
                         <>
-                          <button type="button" className="chip-btn" onClick={() => startEdit(c)}>Edit</button>
-                          <button type="button" className="chip-btn danger" onClick={() => setConfirmId(c.id)}>Delete</button>
+                          <button type="button" className="chip-btn" disabled={busy || loading} onClick={() => startEdit(c)}>Edit</button>
+                          <button type="button" className="chip-btn danger" disabled={busy || loading} onClick={() => setConfirmId(c.id)}>Delete</button>
                         </>
                       )}
                     </div>
@@ -158,7 +178,7 @@ function Comments({ recipeId, onCountChange }) {
                     />
                     <div className="comment-edit-actions">
                       <button type="button" className="btn btn-outline btn-small" onClick={() => setEditingId(null)}>Cancel</button>
-                      <button type="submit" className="btn btn-primary btn-small" disabled={busy || !editText.trim()}>Save</button>
+                      <button type="submit" className="btn btn-primary btn-small" disabled={busy || loading || !editText.trim()}>Save</button>
                     </div>
                   </form>
                 ) : (
@@ -169,8 +189,15 @@ function Comments({ recipeId, onCountChange }) {
           )
         })}
       </ul>
+      {totalPages > 1 && <nav aria-label="Comment pages" className="pagination">
+        <button type="button" disabled={busy || loading || page <= 1} onClick={() => { setEditingId(null); setConfirmId(null); setPage(p => p - 1) }}>Previous comments</button>
+        <span>Page {page} of {totalPages}</span>
+        <button type="button" disabled={busy || loading || page >= totalPages} onClick={() => { setEditingId(null); setConfirmId(null); setPage(p => p + 1) }}>Next comments</button>
+      </nav>}
     </section>
   )
 }
 
-export default Comments
+export default function RecipeComments(props) {
+  return <Comments key={props.recipeId} {...props} />
+}
