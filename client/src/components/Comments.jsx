@@ -31,20 +31,26 @@ function Comments({ recipeId, onCountChange }) {
   const [confirmId, setConfirmId] = useState(null)
   // stops double clicks sending the same thing twice:
   const [busy, setBusy] = useState(false)
+  // posting waits for the first load, otherwise a slow GET could come back after and wipe the new comment:
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     const controller = new AbortController()
     api(`/recipes/${recipeId}/comments`, { signal: controller.signal }).then(
-      result => { if (!controller.signal.aborted) { setComments(result.data); onCountChange?.(result.data.length) } },
-      failure => { if (!controller.signal.aborted) setLoadError(failure.message) },
+      result => { if (!controller.signal.aborted) { setComments(result.data); setLoading(false) } },
+      failure => { if (!controller.signal.aborted) { setLoadError(failure.message); setLoading(false) } },
     )
     return () => controller.abort()
-  }, [recipeId, onCountChange])
+  }, [recipeId])
 
-  // saves the new list and tells the recipe page the new count:
-  function update(list) {
-    setComments(list)
-    onCountChange?.(list.length)
+  // tells the recipe page the count whenever the list changes:
+  useEffect(() => {
+    if (!loading) onCountChange?.(comments.length)
+  }, [comments.length, loading, onCountChange])
+
+  // changes the newest list instead of the one from when the button was clicked so two responses cant undo each other:
+  function update(change) {
+    setComments(list => change(list))
   }
 
   // every button below goes through this so the busy and error stuff is in one place:
@@ -66,7 +72,7 @@ function Comments({ recipeId, onCountChange }) {
     if (!text.trim()) return
     send(async () => {
       const result = await api(`/recipes/${recipeId}/comments`, { method: 'POST', body: { body: text.trim() } })
-      update([...comments, result.data])
+      update(list => [...list, result.data])
       setText('')
     })
   }
@@ -81,7 +87,7 @@ function Comments({ recipeId, onCountChange }) {
     if (!editText.trim()) return
     send(async () => {
       const result = await api(`/recipes/${recipeId}/comments/${id}`, { method: 'PATCH', body: { body: editText.trim() } })
-      update(comments.map((c) => (c.id === id ? result.data : c)))
+      update(list => list.map((c) => (c.id === id ? result.data : c)))
       setEditingId(null)
     })
   }
@@ -89,7 +95,7 @@ function Comments({ recipeId, onCountChange }) {
   function remove(id) {
     send(async () => {
       await api(`/recipes/${recipeId}/comments/${id}`, { method: 'DELETE' })
-      update(comments.filter((c) => c.id !== id))
+      update(list => list.filter((c) => c.id !== id))
       setConfirmId(null)
     })
   }
@@ -108,7 +114,7 @@ function Comments({ recipeId, onCountChange }) {
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
-          <button type="submit" className="btn btn-primary" disabled={busy}>Post comment</button>
+          <button type="submit" className="btn btn-primary" disabled={busy || loading}>Post comment</button>
         </form>
       ) : (
         <p className="meta"><Link to="/login" className="back-link">Log in</Link> to leave a comment.</p>
