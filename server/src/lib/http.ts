@@ -26,12 +26,16 @@ export function json(data: unknown, status = 200): Response {
  */
 export function assertSameOrigin(request: Request): void {
   if (["GET", "HEAD", "OPTIONS"].includes(request.method)) return;
+
   if (request.headers.get("sec-fetch-site") === "cross-site") {
     throw new ApiError(403, "INVALID_ORIGIN", "Cross-site requests are not allowed.");
   }
+
   const origin = request.headers.get("origin");
   const expected = process.env.APP_URL;
+
   if (!expected) throw new Error("APP_URL must be configured.");
+
   if (!origin || origin !== new URL(expected).origin) {
     throw new ApiError(403, "INVALID_ORIGIN", "Request origin is not allowed.");
   }
