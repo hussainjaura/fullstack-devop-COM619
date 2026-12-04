@@ -8,8 +8,8 @@ export const runtime = "nodejs";
 type Context = { params: Promise<{ id: string }> };
 
 /** lists the comments oldest first, no login needed: */
-export const GET = endpoint(async (_request: Request, context: Context) => {
-  return json({ data: await listComments(recipeId((await context.params).id)) });
+export const GET = endpoint(async (request: Request, context: Context) => {
+  return json(await listComments(recipeId((await context.params).id), request.url));
 });
 
 /** posts a comment as the logged in user, the author always comes from the session: */

@@ -6,6 +6,8 @@ import { randomUUID } from "node:crypto";
 import { query } from "./db";
 import { ApiError } from "./errors";
 import { resolveRecipeUuid } from "./recipes";
+import { listParams } from "./validation";
+import { incrementLimit } from "./rate-limit";
 
 // builds the same picture url as avatarUrl in profile.ts so comments can show it:
 const avatarSql = `CASE WHEN u.avatar_updated_at IS NULL THEN NULL
@@ -17,13 +19,24 @@ const commentColumns = `c.id, c.body, c.created_at AS "createdAt", c.updated_at 
 
 /**
  * @param id - recipe numeric id or uuid:
- * @returns every comment on the recipe, oldest first:
+ * @returns a bounded page and total, oldest first:
  */
-export async function listComments(id: string) {
+export async function listComments(id: string, url = "http://local/comments") {
+  const params = new URL(url).searchParams;
+  for (const key of params.keys()) {
+    if (key !== "page" && key !== "limit") throw new ApiError(400, "VALIDATION_ERROR", `Unknown query parameter: ${key}.`);
+  }
+  const { page, limit } = listParams(url);
   const recipeUuid = await resolveRecipeUuid(id);
-  const result = await query(`SELECT ${commentColumns} FROM recipe_comments c JOIN users u ON u.id = c.user_id
-    WHERE c.recipe_id = $1 ORDER BY c.created_at ASC, c.id ASC`, [recipeUuid]);
-  return result.rows;
+  // One statement gives the page and count the same database snapshot.
+  const result = await query<{ data: unknown[]; total: number }>(`SELECT
+    (SELECT count(*)::int FROM recipe_comments WHERE recipe_id = $1) AS total,
+    COALESCE((SELECT json_agg(items ORDER BY items."createdAt", items.id) FROM (
+      SELECT ${commentColumns} FROM recipe_comments c JOIN users u ON u.id = c.user_id
+      WHERE c.recipe_id = $1 ORDER BY c.created_at ASC, c.id ASC LIMIT $2 OFFSET $3
+    ) items), '[]'::json) AS data`, [recipeUuid, limit, (page - 1) * limit]);
+  const { data, total } = result.rows[0];
+  return { data, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
 }
 
 /**
@@ -33,6 +46,7 @@ export async function listComments(id: string) {
  * @returns the new comment:
  */
 export async function addComment(id: string, userId: string, body: string) {
+  await incrementLimit(`comment-post:${userId}`, 20);
   const recipeUuid = await resolveRecipeUuid(id);
   const commentId = randomUUID();
   // insert from a select so if the recipe got deleted in between nothing is added:

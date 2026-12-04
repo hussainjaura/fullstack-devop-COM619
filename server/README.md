@@ -2,11 +2,22 @@
 
 A REST API built with **Node.js, Next.js App Router, TypeScript, and PostgreSQL**. PostgreSQL stores all application data. The `pg` package is its connection driver; React and React DOM are required Next.js dependencies. There is no additional web framework, ORM, authentication service, or frontend.
 
-Features: account registration/login/logout, revocable sessions, public recipe browsing and full-text search, author-only recipe editing/deletion, private saved recipes, public like counts with personalised like state, validation, pagination, and versioned SQL migrations.
+Features: account registration/login/logout, revocable sessions, editable profiles and validated avatars, public recipe browsing and full-text search, author-only recipe editing/deletion, paginated comments, private saved recipes, public like counts with personalised like state, validation, pagination, and versioned SQL migrations.
 
 ## Recipe likes
 
-Apply pending migrations with `npm run db:migrate` before running the updated API. Migration `004_recipe_likes.sql` adds the likes table without changing existing migrations or saved favourites.
+Apply pending migrations with `npm run db:migrate` before running the updated API. Migrations `005_recipe_comments.sql` and `006_user_profiles.sql` add comments and extend the existing users table. No separate profile table is needed. Readiness returns 503 when the required comments or profile schema is missing.
+
+## Profile and comment safeguards
+
+- `GET /api/me` reads the signed-in profile; `PATCH /api/me` updates supplied name, email or bio fields. Email changes require `currentPassword`. Each account can attempt 10 email changes per 15 minutes, including failed attempts. Excess attempts return 429 with `Retry-After`. Name-only and bio-only changes remain available.
+- Email writes check that the email and password hash still match the values read before authorization. Concurrent changes return 409 `PROFILE_CHANGED`; reload the profile before retrying. Failed password checks cannot roll back the attempt counter.
+- `PUT /api/me/avatar` accepts a raw PNG, JPEG or WebP body up to 2 MiB. Sharp fully decodes the upload, rejects invalid images, animation, more than 16 million pixels or sides over 8192 pixels, and stores a 256 by 256 WebP without source metadata. `DELETE /api/me/avatar` removes it. Invalid uploads preserve the existing avatar.
+- `GET /api/recipes/{id}/comments?page=1&limit=20` returns `{ data, pagination: { page, limit, total, totalPages } }`. The default is 20, the maximum is 100 and page is bounded to 100000. Comments use oldest-first order with the ID as a tie-breaker. The UI has previous/next controls and uses the total count rather than the current page length.
+- `POST /api/recipes/{id}/comments` allows 20 attempts per account per 15 minutes across all recipes. Excess attempts return 429 with `Retry-After`. Existing author-only PATCH and DELETE restrictions remain in place.
+- Both new limits use the existing `auth_rate_limits` table and cleanup command. No new migration is required for these safeguards. The included Nginx proxy sets `client_max_body_size 2m`, matching avatar uploads; the API still caps JSON requests at 64 KiB.
+
+The integration suite covers profile rate-limit concurrency and expiry, stale email writes, invalid-avatar preservation, comment pagination and ownership. Run it only with `TEST_DATABASE_URL` pointing to a disposable database and `TEST_BASE_URL` to a server using that same database.
 
 | Method and path | Behaviour |
 | --- | --- |

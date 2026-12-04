@@ -9,6 +9,8 @@ import { execFileSync, spawn } from "node:child_process";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { query, transaction } from "../src/lib/db";
+import sharp from "sharp";
+import { updateProfile } from "../src/lib/profile";
 
 // Opt-in: start a separate API process against the same disposable test database.
 /**
@@ -58,7 +60,8 @@ test("PostgreSQL-backed account, recipe and saved-recipe lifecycle", async t => 
       await pool.query("DELETE FROM users WHERE email = ANY($1::text[])", [emails]);
       const rateKeys = emails.flatMap(email => ["login", "register"].map(action => `${action}:${createHash("sha256").update(email).digest("hex")}`));
       const ipRateKey = `auth-ip:${createHmac("sha256", rateLimitSecret).update(testIp).digest("hex")}`;
-      await pool.query("DELETE FROM auth_rate_limits WHERE key = ANY($1::text[])", [[...rateKeys, ipRateKey]]);
+      await pool.query("DELETE FROM auth_rate_limits WHERE key = ANY($1::text[])", [[...rateKeys, ipRateKey,
+        `profile-email:${authorId}`, `profile-email:${readerId}`, `comment-post:${authorId}`, `comment-post:${readerId}`]]);
     }
     finally { await pool.end(); }
   });
@@ -266,6 +269,93 @@ test("PostgreSQL-backed account, recipe and saved-recipe lifecycle", async t => 
   });
 
   /** Exercises retryable favorites and cascade deletion; removes the recipe and rejects on failure. */
+  await t.test("profile updates require passwords and persist account attempt limits", async () => {
+    assert.equal((await api("/api/me")).status, 401);
+    const updated = await api("/api/me", "PATCH", { bio: "I cook pasta." }, authorCookie);
+    assert.equal(updated.status, 200);
+    assert.equal((await updated.json()).data.bio, "I cook pasta.");
+    const newEmail = `${prefix}-updated@example.com`;
+    emails.push(newEmail);
+    const guesses = await Promise.all(Array.from({ length: 12 }, () => api("/api/me", "PATCH", { email: newEmail, currentPassword: "wrong" }, authorCookie)));
+    assert.equal(guesses.filter(r => r.status === 400).length, 10);
+    assert.equal(guesses.filter(r => r.status === 429).length, 2);
+    assert.ok(Number(guesses.find(r => r.status === 429)!.headers.get("retry-after")) > 0);
+    assert.equal((await api("/api/me", "PATCH", { bio: "Still editable" }, authorCookie)).status, 200);
+    await pool.query("UPDATE auth_rate_limits SET reset_at = now() - interval '1 second' WHERE key = $1", [`profile-email:${authorId}`]);
+    assert.equal((await api("/api/me", "PATCH", { email: newEmail, currentPassword: password }, authorCookie)).status, 200);
+    assert.equal((await api("/api/me", "PATCH", { email: emails[0], currentPassword: password }, authorCookie)).status, 200);
+    assert.equal((await api("/api/me", "PATCH", { email: emails[1], currentPassword: password }, authorCookie)).status, 409);
+    assert.equal((await api("/api/me", "PATCH", { userId: readerId, bio: "wrong account" }, authorCookie)).status, 400);
+  });
+
+  await t.test("stale profile writes are rejected using real PostgreSQL", async t => {
+    const shared = globalThis as typeof globalThis & { recipePool?: Pool };
+    const previous = shared.recipePool;
+    shared.recipePool = pool;
+    t.after(() => { shared.recipePool = previous; });
+    const originalQuery = pool.query.bind(pool);
+    let interleaved = false;
+    // Intercept only the scheduling boundary; both reads and writes execute real SQL.
+    const mocked = t.mock.method(pool, "query", async (...args: unknown[]) => {
+      const result = await Reflect.apply(originalQuery, pool, args);
+      if (!interleaved && String(args[0]).startsWith("SELECT email, password_hash")) {
+        interleaved = true;
+        await originalQuery("UPDATE users SET email = $1 WHERE id = $2", [`${prefix}-concurrent@example.com`, authorId]);
+      }
+      return result;
+    });
+    try {
+      await assert.rejects(updateProfile(authorId, { email: emails[0], name: "Stale" }), (e: { status?: number }) => e.status === 409);
+      const stored = await originalQuery("SELECT email FROM users WHERE id = $1", [authorId]);
+      assert.equal(stored.rows[0].email, `${prefix}-concurrent@example.com`);
+    } finally {
+      mocked.mock.restore();
+      await originalQuery("UPDATE users SET email = $1 WHERE id = $2", [emails[0], authorId]);
+    }
+  });
+
+  await t.test("avatars decode valid images and preserve the previous image on rejection", async () => {
+    const upload = (bytes: Uint8Array) => fetch(new URL("/api/me/avatar", base), {
+      method: "PUT", headers: { Origin: new URL(base!).origin, Cookie: authorCookie, "Content-Type": "image/png" }, body: new Uint8Array(bytes)
+    });
+    const png = await sharp({ create: { width: 400, height: 300, channels: 3, background: "red" } }).png().toBuffer();
+    const uploaded = await upload(png);
+    assert.equal(uploaded.status, 200, await uploaded.clone().text());
+    const avatarUrl = (await uploaded.json()).data.avatarUrl;
+    const image = await api(avatarUrl);
+    assert.equal(image.headers.get("content-type"), "image/webp");
+    const stored = Buffer.from(await image.arrayBuffer());
+    assert.equal((await sharp(stored).metadata()).width, 256);
+    assert.equal((await upload(Buffer.from([255, 216, 255]))).status, 415);
+    assert.deepEqual(Buffer.from(await (await api(avatarUrl)).arrayBuffer()), stored);
+    assert.equal((await upload(new Uint8Array(2 * 1024 * 1024 + 1))).status, 413);
+    assert.equal((await api("/api/me/avatar", "DELETE", undefined, authorCookie)).status, 204);
+    assert.equal((await api(avatarUrl)).status, 404);
+  });
+
+  await t.test("comments are paginated, rate limited and editable only by their author", async () => {
+    const path = `/api/recipes/${recipeId}/comments`;
+    assert.equal((await api(path, "POST", { body: "anonymous" })).status, 401);
+    const posted = await Promise.all(Array.from({ length: 22 }, (_, i) => api(path, "POST", { body: `Comment ${i}` }, authorCookie)));
+    assert.equal(posted.filter(r => r.status === 201).length, 20);
+    assert.equal(posted.filter(r => r.status === 429).length, 2);
+    const extra = await api(path, "POST", { body: "Reader comment" }, readerCookie);
+    assert.equal(extra.status, 201);
+    const first = await (await api(path)).json();
+    const second = await (await api(`${path}?page=2`)).json();
+    assert.equal(first.pagination.total, 21);
+    assert.equal(first.data.length, 20);
+    assert.equal(second.data.length, 1);
+    assert.equal(new Set([...first.data, ...second.data].map(c => c.id)).size, 21);
+    assert.equal((await api(`${path}?limit=101`)).status, 400);
+    const own = (await posted.find(r => r.status === 201)!.json()).data;
+    assert.equal((await api(`${path}/${own.id}`, "PATCH", { body: "No" }, readerCookie)).status, 404);
+    assert.equal((await api(`${path}/${own.id}`, "DELETE", undefined, readerCookie)).status, 404);
+    assert.equal((await api(`${path}/${own.id}`, "PATCH", { body: "Updated" }, authorCookie)).status, 200);
+    assert.equal((await api(`${path}/${own.id}`, "DELETE", undefined, authorCookie)).status, 204);
+    assert.equal((await (await api(path)).json()).pagination.total, 20);
+  });
+
   await t.test("favorites are idempotent, private and cascade on recipe deletion", async () => {
     assert.equal((await api(`/api/recipes/${recipeId}/favorite`, "PUT")).status, 401);
     assert.equal((await api(`/api/recipes/${recipeId}/favorite`, "PUT", undefined, readerCookie)).status, 204);
