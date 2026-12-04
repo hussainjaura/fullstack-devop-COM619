@@ -417,7 +417,7 @@ test("recipe list orders before pagination and binds combined filters", async t 
   });
   await listRecipes("http://local/recipes?sort=quickest&q=curry&tag=vegetarian&maxTime=30&page=2&limit=10");
   assert.match(statements[0].sql, /ORDER BY r.prep_minutes \+ r.cook_minutes ASC, r.created_at DESC, r.id DESC\s+LIMIT/);
-  assert.deepEqual(statements[0].values, ["curry", "vegetarian", 30, 10, 10, null]);
+  assert.deepEqual(statements[0].values, [null, "curry", "vegetarian", 30, 10, 10, null]);
   await listRecipes("http://local/recipes");
   assert.match(statements[1].sql, /ORDER BY r.created_at DESC, r.id DESC\s+LIMIT/);
 });

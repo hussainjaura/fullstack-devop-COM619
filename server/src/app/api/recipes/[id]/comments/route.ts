@@ -1,5 +1,5 @@
 /** comments on one recipe: anyone can read them and logged in users can post one: */
-import { requireUser } from "@/lib/auth";
+import { optionalUser, requireUser } from "@/lib/auth";
 import { addComment, listComments } from "@/lib/comments";
 import { endpoint, json, readJson } from "@/lib/http";
 import { commentInput, recipeId } from "@/lib/validation";
@@ -8,8 +8,10 @@ export const runtime = "nodejs";
 type Context = { params: Promise<{ id: string }> };
 
 /** lists the comments oldest first, no login needed: */
-export const GET = endpoint(async (_request: Request, context: Context) => {
-  return json({ data: await listComments(recipeId((await context.params).id)) });
+export const GET = endpoint(async (request: Request, context: Context) => {
+  const user = await optionalUser(request);
+  const id = recipeId((await context.params).id);
+  return json({ data: await listComments(id, user?.id) });
 });
 
 /** posts a comment as the logged in user, the author always comes from the session: */

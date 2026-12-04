@@ -94,8 +94,8 @@ function CreateRecipe() {
       setError('Add a quantity for each ingredient, such as 100 or to taste.')
       return
     }
-    if (visibility === 'private' || photos.length > 0) {
-      setError('Photo uploads and private recipes are not supported yet.')
+    if (photos.length > 0) {
+      setError('Recipe photo uploads are not supported yet.')
       return
     }
     setBusy(true)
@@ -112,6 +112,7 @@ function CreateRecipe() {
           servings: portions,
           difficulty: difficulty.toLowerCase(),
           tags: [category.toLowerCase()],
+          visibility,
           ingredients: filledIngredients.map(row => ({
             name: row.name.trim(),
             quantity: row.qty.trim(),
