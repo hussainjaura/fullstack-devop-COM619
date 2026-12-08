@@ -908,6 +908,8 @@ html {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  /* grid items wont shrink smaller than their content without this, it pushed the form off phones: */
+  min-width: 0;
 }
 
 .card {
@@ -983,6 +985,12 @@ html {
   grid-template-columns: 70px 90px 1fr auto;
   gap: 8px;
   margin-bottom: 8px;
+}
+
+/* same here, lets the qty, unit and name boxes squeeze into the row: */
+.ingredient-row input,
+.ingredient-row select {
+  min-width: 0;
 }
 
 .step-row {
