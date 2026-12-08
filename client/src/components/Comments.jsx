@@ -117,7 +117,8 @@ function Comments({ recipeId, onCountChange }) {
           <button type="submit" className="btn btn-primary" disabled={busy || loading}>Post comment</button>
         </form>
       ) : (
-        <p className="meta"><Link to="/login" className="back-link">Log in</Link> to leave a comment.</p>
+        // from tells the login page to send you back to this recipe instead of your profile:
+        <p className="meta"><Link to="/login" state={{ from: `/recipes/${recipeId}` }} className="back-link">Log in</Link> to leave a comment.</p>
       )}
 
       {error && <p role="alert" className="form-error">{error}</p>}

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../lib/api.js'
 import { getPreferences } from '../data/preferences.js'
 import { useAuth } from '../lib/auth.js'
@@ -36,7 +36,8 @@ function CreateRecipe() {
 
   if (loading) return <p role="status">Checking your session…</p>
   if (authError) return <p role="alert">{authError}</p>
-  if (!user) return <p role="alert">401 — Sign in to create a recipe.</p>
+  // guests get a login link that brings them straight back here, it was a dead end before:
+  if (!user) return <p role="alert">401 — <Link to="/login" state={{ from: '/recipes/new' }}>Log in</Link> to create a recipe.</p>
 
   // previews use URL.createObjectURL so the images show before anything is uploaded:
   function handlePhotos(e) {
