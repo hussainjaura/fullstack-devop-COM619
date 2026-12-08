@@ -42,6 +42,8 @@ it('edits the profile name and bio', async () => {
   await user.type(screen.getByLabelText('Bio'), 'I like curry')
   await user.click(screen.getByRole('button', { name: 'Save changes' }))
   expect(await screen.findByText('Welcome, Hussain J.')).toBeInTheDocument()
+  // the bio should show on the profile once its saved:
+  expect(screen.getByText('I like curry')).toBeInTheDocument()
   const patch = requests.mock.calls.find(([path, options]) => path === '/api/me' && options?.method === 'PATCH')
   expect(JSON.parse(patch[1].body)).toEqual({ name: 'Hussain J', email: 'test@example.com', bio: 'I like curry' })
 })
