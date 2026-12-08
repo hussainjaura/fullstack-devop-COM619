@@ -5,7 +5,8 @@ import { getPreferences } from '../data/preferences.js'
 import { useAuth } from '../lib/auth.js'
 
 const units = ['', 'g', 'kg', 'ml', 'L', 'tsp', 'tbsp', 'cup', 'pinch', 'tin', 'clove']
-const categories = ['Breakfast', 'Lunch', 'Dinner', 'Dessert', 'Snack', 'Drink']
+// baking and curries are home page filters too so they need to be pickable here:
+const categories = ['Breakfast', 'Lunch', 'Dinner', 'Dessert', 'Baking', 'Curries', 'Snack', 'Drink']
 
 // each ingredient and step row needs its own id so React keeps the right row when one is removed:
 let nextRowId = 1
@@ -27,6 +28,7 @@ function CreateRecipe() {
   const [serves, setServes] = useState('')
   const [difficulty, setDifficulty] = useState('Easy')
   const [category, setCategory] = useState('Dinner')
+  const [vegetarian, setVegetarian] = useState(false)
   const [photos, setPhotos] = useState([])
   const [ingredients, setIngredients] = useState([newIngredient()])
   const [steps, setSteps] = useState([newStep()])
@@ -112,7 +114,8 @@ function CreateRecipe() {
           cookMinutes: cook,
           servings: portions,
           difficulty: difficulty.toLowerCase(),
-          tags: [category.toLowerCase()],
+          // vegetarian is a tick box not a category since a curry can be vegetarian as well:
+          tags: vegetarian ? [category.toLowerCase(), 'vegetarian'] : [category.toLowerCase()],
           ingredients: filledIngredients.map(row => ({
             name: row.name.trim(),
             quantity: row.qty.trim(),
@@ -185,6 +188,10 @@ function CreateRecipe() {
                       <option key={c}>{c}</option>
                     ))}
                   </select>
+                </label>
+                <label className="full checkbox-label">
+                  <input type="checkbox" checked={vegetarian} onChange={(e) => setVegetarian(e.target.checked)} />
+                  Vegetarian
                 </label>
               </div>
             </div>

@@ -1141,7 +1141,8 @@ main.container:has(.auth-page) {
   border-color: var(--tomato);
 }
 
-.auth-form .checkbox-label {
+.auth-form .checkbox-label,
+.card .checkbox-label {
   flex-direction: row;
   align-items: center;
   gap: 10px;

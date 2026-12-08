@@ -74,10 +74,11 @@ function Header() {
           solent spoon
         </Link>
         {/* search box in the middle of the header like the figma desktop screens: */}
+        {/* the api only searches titles and descriptions so it doesnt say ingredients or cooks anymore: */}
         <form className="header-search" role="search" onSubmit={handleSearch}>
           <input
             type="search"
-            placeholder="Search recipes, ingredients, cooks"
+            placeholder="Search recipes"
             aria-label="Search all recipes"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
