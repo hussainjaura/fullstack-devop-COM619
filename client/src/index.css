@@ -728,6 +728,10 @@ html {
   justify-content: center;
 }
 
+/* a real photo fills the banner box now instead of spilling out over the owner bar: */
+.detail-banner { overflow: hidden; }
+.detail-banner .detail-image { height: 100%; max-width: none; max-height: none; border-radius: 0; }
+
 .detail-columns {
   display: grid;
   grid-template-columns: 1fr 2fr;

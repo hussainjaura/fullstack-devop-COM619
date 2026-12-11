@@ -13,6 +13,26 @@ let nextRowId = 1
 const newIngredient = () => ({ rowId: nextRowId++, qty: '', unit: '', name: '' })
 const newStep = () => ({ rowId: nextRowId++, text: '' })
 
+// the api only takes a 64kb json body so the cover photo gets shrunk in the browser first:
+// it keeps going smaller and lower quality until it fits, then gets sent as a data url in imageUrl:
+async function photoToDataUrl(file) {
+  const bitmap = await createImageBitmap(file)
+  const canvas = document.createElement('canvas')
+  for (const [width, quality] of [[800, 0.75], [640, 0.65], [480, 0.55], [360, 0.5]]) {
+    const scale = Math.min(1, width / bitmap.width)
+    canvas.width = Math.round(bitmap.width * scale)
+    canvas.height = Math.round(bitmap.height * scale)
+    const ctx = canvas.getContext('2d')
+    // white background first so see through pngs dont go black as a jpeg:
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    const url = canvas.toDataURL('image/jpeg', quality)
+    if (url.length <= 45000) return url
+  }
+  throw new Error('That photo is too big, try a smaller one.')
+}
+
 // page for making your own recipe:
 // the author is the logged in user's name now, guests still show as "You":
 function CreateRecipe() {
@@ -50,10 +70,12 @@ function CreateRecipe() {
     </section>
   )
 
-  // previews use URL.createObjectURL so the images show before anything is uploaded:
+  // previews use URL.createObjectURL so the image shows before anything is uploaded:
+  // a recipe only has one imageUrl so its just the one cover photo now, picking again swaps it:
   function handlePhotos(e) {
-    const files = Array.from(e.target.files)
-    setPhotos(files.map((file) => ({ name: file.name, url: URL.createObjectURL(file) })))
+    const files = Array.from(e.target.files).slice(0, 1)
+    photos.forEach(photo => URL.revokeObjectURL(photo.url))
+    setPhotos(files.map((file) => ({ name: file.name, url: URL.createObjectURL(file), file })))
     e.target.value = ''
   }
 
@@ -106,14 +128,16 @@ function CreateRecipe() {
       setError('Add a quantity for each ingredient, such as 100 or to taste.')
       return
     }
-    if (visibility === 'private' || photos.length > 0) {
-      setError('Photo uploads and private recipes are not supported yet.')
+    if (visibility === 'private') {
+      setError('Private recipes are not supported yet.')
       return
     }
     setBusy(true)
   
 
     try {
+      // shrink the cover photo before sending, no photo just leaves imageUrl out:
+      const imageUrl = photos.length ? await photoToDataUrl(photos[0].file) : null
       const result = await api('/recipes', {
         method: 'POST',
         body: {
@@ -131,6 +155,7 @@ function CreateRecipe() {
             unit: row.unit,
           })),
           instructions: filledSteps.map(row => row.text.trim()),
+          ...(imageUrl && { imageUrl }),
         },
       })
   
@@ -207,8 +232,8 @@ function CreateRecipe() {
 
             <div className="card">
               <h2>Photos</h2>
-              <label>Add photos
-                <input type="file" accept="image/*" multiple onChange={handlePhotos} />
+              <label>Add a cover photo
+                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePhotos} />
               </label>
               {photos.length > 0 && (
                 <div className="photo-previews">
