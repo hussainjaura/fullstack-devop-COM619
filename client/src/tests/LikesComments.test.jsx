@@ -1,7 +1,7 @@
 // tests for the like button and the comments on the recipe page:
 // same as the other recipe tests the router starts on the recipe url and the api is faked:
 
-import { screen } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Routes, Route } from 'react-router-dom'
 import RecipeDetail from '../pages/RecipeDetail.jsx'
@@ -20,10 +20,18 @@ function renderRecipe(user = null, comments = []) {
     'PUT /api/recipes/4/like': () => response(null, 204),
     'DELETE /api/recipes/4/like': () => response(null, 204),
     // the comments api sends back what was posted or edited with the author on it:
-    'GET /api/recipes/4/comments': { data: comments },
-    'POST /api/recipes/4/comments': (options) => response({ data: { ...oldComment, id: 'c2', body: JSON.parse(options.body).body } }, 201),
-    'PATCH /api/recipes/4/comments/c1': (options) => response({ data: { ...oldComment, body: JSON.parse(options.body).body, updatedAt: '2026-11-21T10:00:00Z' } }),
-    'DELETE /api/recipes/4/comments/c1': () => response(null, 204),
+    'GET /api/recipes/4/comments': () => response(page(comments)),
+    'POST /api/recipes/4/comments': (options) => {
+      const added = { ...oldComment, id: 'c2', body: JSON.parse(options.body).body }
+      comments = [...comments, added]
+      return response({ data: added }, 201)
+    },
+    'PATCH /api/recipes/4/comments/c1': (options) => {
+      const updated = { ...oldComment, body: JSON.parse(options.body).body, updatedAt: '2026-11-21T10:00:00Z' }
+      comments = comments.map(c => c.id === 'c1' ? updated : c)
+      return response({ data: updated })
+    },
+    'DELETE /api/recipes/4/comments/c1': () => { comments = comments.filter(c => c.id !== 'c1'); return response(null, 204) },
   }, user)
   renderPage(<Routes><Route path="/recipes/:id" element={<RecipeDetail />} /></Routes>, ['/recipes/4'])
   return requests
@@ -73,7 +81,7 @@ describe('Comments', () => {
     await user.click(await screen.findByRole('button', { name: 'Delete' }))
     await user.click(screen.getByRole('button', { name: 'Yes, delete' }))
 
-    expect(screen.queryByText('Too spicy for me.')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('Too spicy for me.')).not.toBeInTheDocument())
     expect(screen.getByRole('heading', { name: 'Comments (0)' })).toBeInTheDocument()
     expect(requests).toHaveBeenCalledWith('/api/recipes/4/comments/c1', expect.objectContaining({ method: 'DELETE' }))
   })
@@ -95,16 +103,22 @@ describe('Comments', () => {
   it('waits for the comments to load before you can post', async () => {
     const user = userEvent.setup()
     let finishLoading
-    const requests = renderRecipe(cook)
+    let initialRequest = true
+    const requests = renderRecipe(cook, [oldComment])
     const fallback = requests.getMockImplementation()
-    requests.mockImplementation((path, options = {}) => path === '/api/recipes/4/comments' && !options.method
-      ? new Promise(resolve => { finishLoading = () => resolve(response({ data: [oldComment] })) })
-      : fallback(path, options))
+    requests.mockImplementation((path, options = {}) => {
+      if (initialRequest && path === '/api/recipes/4/comments' && !options.method) {
+        initialRequest = false
+        return new Promise(resolve => { finishLoading = () => resolve(response(page([oldComment]))) })
+      }
+      return fallback(path, options)
+    })
 
     await user.type(await screen.findByLabelText('Write a comment'), 'Lovely with rice.')
     expect(screen.getByRole('button', { name: 'Post comment' })).toBeDisabled()
-    finishLoading()
-    await user.click(await screen.findByRole('button', { name: 'Post comment', disabled: false }))
+    await act(async () => finishLoading())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Post comment' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Post comment' }))
 
     expect(await screen.findByText('Lovely with rice.')).toBeInTheDocument()
     expect(screen.getByText('Too spicy for me.')).toBeInTheDocument()

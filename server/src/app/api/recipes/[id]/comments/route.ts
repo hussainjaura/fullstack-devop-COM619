@@ -11,7 +11,8 @@ type Context = { params: Promise<{ id: string }> };
 export const GET = endpoint(async (request: Request, context: Context) => {
   const user = await optionalUser(request);
   const id = recipeId((await context.params).id);
-  return json({ data: await listComments(id, user?.id) });
+  // the user is optional, it only lets you read comments on your own private recipe:
+  return json(await listComments(id, request.url, user?.id));
 });
 
 /** posts a comment as the logged in user, the author always comes from the session: */

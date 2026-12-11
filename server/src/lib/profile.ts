@@ -6,6 +6,8 @@ import { query } from "./db";
 import { ApiError } from "./errors";
 import { verifyPassword } from "./password";
 import type { ProfileInput } from "./validation";
+import { incrementLimit } from "./rate-limit";
+import sharp from "sharp";
 
 // pictures over this get rejected, the client resizes them so real ones are way smaller:
 export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
@@ -55,13 +57,18 @@ export async function updateProfile(userId: string, input: ProfileInput) {
   if (!current.rows[0]) throw new ApiError(404, "NOT_FOUND", "Account not found.");
   // changing the email needs the password again so someone on a logged in laptop cant take the account:
   if (input.email !== undefined && input.email !== current.rows[0].email) {
+    // Commit the attempt separately so an invalid password cannot roll it back.
+    await incrementLimit(`profile-email:${userId}`, 10);
     const valid = input.currentPassword !== undefined && await verifyPassword(input.currentPassword, current.rows[0].password_hash);
     if (!valid) throw new ApiError(400, "INVALID_PASSWORD", "Enter your current password to change your email.");
   }
   try {
     // COALESCE keeps whatever wasnt sent the same as before:
     const result = await query<ProfileRow>(`UPDATE users SET name = COALESCE($2, name), email = COALESCE($3, email), bio = COALESCE($4, bio)
-      WHERE id = $1 RETURNING ${profileColumns}`, [userId, input.name ?? null, input.email ?? null, input.bio ?? null]);
+      WHERE id = $1 AND ($5::text IS NULL OR (email = $5 AND password_hash = $6))
+      RETURNING ${profileColumns}`, [userId, input.name ?? null, input.email ?? null, input.bio ?? null,
+      input.email === undefined ? null : current.rows[0].email, current.rows[0].password_hash]);
+    if (!result.rows[0]) throw new ApiError(409, "PROFILE_CHANGED", "Your account changed while saving. Reload your profile and try again.");
     return toProfile(result.rows[0]);
   } catch (error) {
     const conflict = error as { code?: string; constraint?: string } | null;
@@ -115,7 +122,19 @@ export async function readAvatar(request: Request) {
   if (!bytes.length) throw new ApiError(400, "MISSING_IMAGE", "Choose a picture to upload.");
   const type = imageType(bytes);
   if (!type) throw new ApiError(415, "UNSUPPORTED_MEDIA_TYPE", "Use a PNG, JPEG or WebP picture.");
-  return { bytes, type };
+  try {
+    const image = sharp(bytes, { limitInputPixels: 16_000_000, failOn: "warning" });
+    const metadata = await image.metadata();
+    if (!metadata.width || !metadata.height || metadata.width > 8192 || metadata.height > 8192 || (metadata.pages ?? 1) > 1) {
+      throw new Error("Unsupported dimensions or animation");
+    }
+    // toBuffer forces a full decode; metadata alone accepts truncated images.
+    // Re-encoding removes metadata and prevents arbitrary trailing bytes being stored.
+    const normalized = await image.rotate().resize(256, 256, { fit: "cover" }).webp({ quality: 85 }).toBuffer();
+    return { bytes: normalized, type: "image/webp" as const };
+  } catch {
+    throw new ApiError(415, "INVALID_IMAGE", "Use a complete, still PNG, JPEG or WebP image up to 16 million pixels and 8192 pixels per side.");
+  }
 }
 
 /**

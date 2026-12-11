@@ -6,7 +6,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { credentials, listParams, profileInput, recipeId, recipeInput, uuid } from "../src/lib/validation";
-import { imageType } from "../src/lib/profile";
+import { imageType, readAvatar, updateProfile } from "../src/lib/profile";
+import { addComment, listComments } from "../src/lib/comments";
+import sharp from "sharp";
+import { GET as health } from "../src/app/api/health/route";
 import { hashPassword, tokenHash, verifyPassword } from "../src/lib/password";
 import { assertSameOrigin, endpoint, MAX_BODY_BYTES, readJson } from "../src/lib/http";
 import { ApiError } from "../src/lib/errors";
@@ -425,4 +428,117 @@ test("recipe list orders before pagination and binds combined filters", async t 
   assert.match(statements[1].sql, /ORDER BY r.created_at DESC, r.id DESC\s+LIMIT/);
   // guests never get recipes with the private tag:
   assert.match(statements[1].sql, /NOT \('private' = ANY\(r.tags\)\)/);
+});
+
+test("email changes stop after ten attempts while name-only edits still work", async t => {
+  const previous = (globalThis as typeof globalThis & { recipePool?: Pool }).recipePool;
+  const pool = new Pool();
+  (globalThis as typeof globalThis & { recipePool?: Pool }).recipePool = pool;
+  t.after(async () => { (globalThis as typeof globalThis & { recipePool?: Pool }).recipePool = previous; await pool.end(); });
+  const user = { id: "00000000-0000-4000-8000-000000000001", name: "Cook", email: "old@example.com", bio: "", createdAt: new Date(), avatarUpdatedAt: null,
+    password_hash: await hashPassword("correct password") };
+  let attempts = 0;
+  t.mock.method(pool, "query", async (sql: string) => {
+    if (sql.includes("INSERT INTO auth_rate_limits")) return { rows: [{ attempts: ++attempts, retryAfter: 900 }] };
+    return { rows: [user], rowCount: 1 };
+  });
+  for (let i = 0; i < 10; i++) {
+    await assert.rejects(updateProfile(user.id, { email: "new@example.com", currentPassword: "wrong" }), (e: ApiError) => e.status === 400);
+  }
+  await assert.rejects(updateProfile(user.id, { email: "new@example.com", currentPassword: "correct password" }),
+    (e: ApiError) => e.status === 429 && Number(e.headers?.["Retry-After"]) > 0);
+  await updateProfile(user.id, { name: "Updated" });
+  assert.equal(attempts, 11);
+  attempts = 0; // Model the next database rate-limit window.
+  await updateProfile(user.id, { email: "new@example.com", currentPassword: "correct password" });
+  assert.equal(attempts, 1);
+});
+
+test("a stale unchanged email cannot overwrite a concurrent email change", async t => {
+  const previous = (globalThis as typeof globalThis & { recipePool?: Pool }).recipePool;
+  const pool = new Pool();
+  (globalThis as typeof globalThis & { recipePool?: Pool }).recipePool = pool;
+  t.after(async () => { (globalThis as typeof globalThis & { recipePool?: Pool }).recipePool = previous; await pool.end(); });
+  const user = { id: "00000000-0000-4000-8000-000000000001", email: "old@example.com", password_hash: "hash", name: "Cook", avatarUpdatedAt: null };
+  t.mock.method(pool, "query", async (sql: string, values: unknown[]) => {
+    if (sql.startsWith("SELECT email")) return { rows: [user] };
+    if (sql.startsWith("UPDATE users")) {
+      // A concurrent request has changed the email after the SELECT.
+      const guarded = /email\s*=\s*\$5/.test(sql) && values[4] === user.email;
+      return guarded ? { rows: [], rowCount: 0 } : { rows: [user], rowCount: 1 };
+    }
+    throw new Error("Unexpected query");
+  });
+  await assert.rejects(updateProfile(user.id, { name: "New name", email: user.email }), (e: ApiError) => e.status === 409);
+});
+
+test("avatar reader rejects incomplete images and normalizes real images", async () => {
+  const request = (body: Uint8Array) => new Request("http://local/avatar", { method: "PUT", body: new Uint8Array(body) });
+  for (const invalid of [Buffer.from([255, 216, 255]), Buffer.from([137, 80, 78, 71, 0, 0, 0, 0])]) {
+    await assert.rejects(readAvatar(request(invalid)), (e: ApiError) => e.status === 415);
+  }
+  for (const format of ["png", "jpeg", "webp"] as const) {
+    const input = await sharp({ create: { width: 400, height: 300, channels: 3, background: "red" } }).toFormat(format).toBuffer();
+    const result = await readAvatar(request(input));
+    const metadata = await sharp(result.bytes).metadata();
+    assert.equal(result.type, "image/webp");
+    assert.equal(metadata.width, 256);
+    assert.equal(metadata.height, 256);
+  }
+  const wide = await sharp({ create: { width: 9000, height: 1, channels: 3, background: "red" } }).png().toBuffer();
+  await assert.rejects(readAvatar(request(wide)), (e: ApiError) => e.status === 415);
+  await assert.rejects(readAvatar(request(new Uint8Array(2 * 1024 * 1024 + 1))), (e: ApiError) => e.status === 413);
+});
+
+test("comment listing bounds queries and returns the full total", async t => {
+  const previous = (globalThis as typeof globalThis & { recipePool?: Pool }).recipePool;
+  const pool = new Pool();
+  (globalThis as typeof globalThis & { recipePool?: Pool }).recipePool = pool;
+  t.after(async () => { (globalThis as typeof globalThis & { recipePool?: Pool }).recipePool = previous; await pool.end(); });
+  let sql = "";
+  let values: unknown[] = [];
+  t.mock.method(pool, "query", async (statement: string, params: unknown[]) => {
+    sql = statement; values = params;
+    return { rows: [{ data: [{ id: "comment" }], total: 21 }] };
+  });
+  const id = "00000000-0000-4000-8000-000000000001";
+  const result = await Reflect.apply(listComments, null, [id, "http://local/comments?page=2&limit=20"]);
+  assert.deepEqual(result, { data: [{ id: "comment" }], pagination: { page: 2, limit: 20, total: 21, totalPages: 2 } });
+  assert.match(sql, /LIMIT \$2 OFFSET \$3/);
+  assert.deepEqual(values, [id, 20, 20]);
+  await assert.rejects(Reflect.apply(listComments, null, [id, "http://local/comments?limit=101"]), ApiError);
+  await assert.rejects(Reflect.apply(listComments, null, [id, "http://local/comments?page=1&page=2"]), ApiError);
+});
+
+test("comment posting rejects attempts above the account limit before inserting", async t => {
+  const previous = (globalThis as typeof globalThis & { recipePool?: Pool }).recipePool;
+  const pool = new Pool();
+  (globalThis as typeof globalThis & { recipePool?: Pool }).recipePool = pool;
+  t.after(async () => { (globalThis as typeof globalThis & { recipePool?: Pool }).recipePool = previous; await pool.end(); });
+  let inserts = 0;
+  t.mock.method(pool, "query", async (sql: string) => {
+    if (sql.includes("INSERT INTO auth_rate_limits")) return { rows: [{ attempts: 21, retryAfter: 42 }] };
+    if (sql.includes("INSERT INTO recipe_comments")) inserts++;
+    return { rows: [{ id: "comment" }], rowCount: 1 };
+  });
+  await assert.rejects(addComment("00000000-0000-4000-8000-000000000001", "user", "Hi"), (e: ApiError) => e.status === 429);
+  assert.equal(inserts, 0);
+});
+
+test("readiness fails when new profile columns or comments are missing", async t => {
+  const shared = globalThis as typeof globalThis & { recipePool?: Pool };
+  const previous = shared.recipePool;
+  const pool = new Pool();
+  shared.recipePool = pool;
+  t.after(async () => { shared.recipePool = previous; await pool.end(); });
+  let missing: string | null = "avatar_updated_at";
+  t.mock.method(pool, "query", async (sql: string) => {
+    if (missing && sql.includes(missing)) throw new Error("Missing schema");
+    return { rows: [] };
+  });
+  assert.equal((await health()).status, 503);
+  missing = "recipe_comments";
+  assert.equal((await health()).status, 503);
+  missing = null;
+  assert.equal((await health()).status, 200);
 });
