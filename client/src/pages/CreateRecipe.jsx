@@ -128,10 +128,6 @@ function CreateRecipe() {
       setError('Add a quantity for each ingredient, such as 100 or to taste.')
       return
     }
-    if (visibility === 'private') {
-      setError('Private recipes are not supported yet.')
-      return
-    }
     setBusy(true)
   
 
@@ -148,7 +144,8 @@ function CreateRecipe() {
           servings: portions,
           difficulty: difficulty.toLowerCase(),
           // vegetarian is a tick box not a category since a curry can be vegetarian as well:
-          tags: vegetarian ? [category.toLowerCase(), 'vegetarian'] : [category.toLowerCase()],
+          // private ones get a private tag as well and the api hides those from everyone else:
+          tags: [category.toLowerCase(), ...(vegetarian ? ['vegetarian'] : []), ...(visibility === 'private' ? ['private'] : [])],
           ingredients: filledIngredients.map(row => ({
             name: row.name.trim(),
             quantity: row.qty.trim(),

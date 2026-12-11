@@ -43,7 +43,9 @@ const columns: Record<keyof RecipeInput, string> = {
 export async function getRecipe(id: string, viewerId?: string) {
   const databaseId = await resolveRecipeUuid(id);
   const result = await query(`SELECT ${summaryColumns}, ${likeColumns("$2")}, r.ingredients, r.instructions, r.source_data AS "sourceData"
-    FROM recipes r JOIN users u ON u.id = r.author_id WHERE r.id = $1`, [databaseId, viewerId ?? null]);
+    FROM recipes r JOIN users u ON u.id = r.author_id
+    WHERE r.id = $1 AND (NOT ('private' = ANY(r.tags)) OR r.author_id = $2::uuid)`, [databaseId, viewerId ?? null]);
+  // someone elses private recipe just looks like it doesnt exist:
   if (!result.rows[0]) throw new ApiError(404, "NOT_FOUND", "Recipe not found.");
   return result.rows[0];
 }
@@ -89,6 +91,9 @@ export async function listRecipes(url: string, scope?: { authorId?: string; save
   if (params.authorId) add("r.author_id = ?", params.authorId);
   if (scope?.authorId) add("r.author_id = ?", scope.authorId);
   if (scope?.savedBy) add("EXISTS (SELECT 1 FROM favorites f WHERE f.recipe_id = r.id AND f.user_id = ?)", scope.savedBy);
+  // recipes with the private tag only show up for the person who made them, no db change needed:
+  if (viewerId) add("(NOT ('private' = ANY(r.tags)) OR r.author_id = ?)", viewerId);
+  else where.push("NOT ('private' = ANY(r.tags))");
   const filter = where.length ? `WHERE ${where.join(" AND ")}` : "";
   // Fixed SQL fragments only; sort the complete result before applying pagination.
   const order = params.sort === "quickest"
