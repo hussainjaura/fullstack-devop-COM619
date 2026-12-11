@@ -1,21 +1,45 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../lib/api.js'
 import { getPreferences } from '../data/preferences.js'
 import { useAuth } from '../lib/auth.js'
 
 const units = ['', 'g', 'kg', 'ml', 'L', 'tsp', 'tbsp', 'cup', 'pinch', 'tin', 'clove']
-const categories = ['Breakfast', 'Lunch', 'Dinner', 'Dessert', 'Snack', 'Drink']
+// baking and curries are home page filters too so they need to be pickable here:
+const categories = ['Breakfast', 'Lunch', 'Dinner', 'Dessert', 'Baking', 'Curries', 'Snack', 'Drink']
 
 // each ingredient and step row needs its own id so React keeps the right row when one is removed:
 let nextRowId = 1
 const newIngredient = () => ({ rowId: nextRowId++, qty: '', unit: '', name: '' })
 const newStep = () => ({ rowId: nextRowId++, text: '' })
 
+// the api only takes a 64kb json body so the cover photo gets shrunk in the browser first:
+// it keeps going smaller and lower quality until it fits, then gets sent as a data url in imageUrl:
+async function photoToDataUrl(file) {
+  const bitmap = await createImageBitmap(file)
+  const canvas = document.createElement('canvas')
+  for (const [width, quality] of [[800, 0.75], [640, 0.65], [480, 0.55], [360, 0.5]]) {
+    const scale = Math.min(1, width / bitmap.width)
+    canvas.width = Math.round(bitmap.width * scale)
+    canvas.height = Math.round(bitmap.height * scale)
+    const ctx = canvas.getContext('2d')
+    // white background first so see through pngs dont go black as a jpeg:
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    const url = canvas.toDataURL('image/jpeg', quality)
+    if (url.length <= 45000) return url
+  }
+  throw new Error('That photo is too big, try a smaller one.')
+}
+
 // page for making your own recipe:
 // the author is the logged in user's name now, guests still show as "You":
+// /recipes/:id/edit uses this same page, it just fills the form in first and saves with PATCH:
 function CreateRecipe() {
   const navigate = useNavigate()
+  const { id } = useParams()
+  const editing = Boolean(id)
   const { user, loading, error: authError } = useAuth()
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -27,21 +51,81 @@ function CreateRecipe() {
   const [serves, setServes] = useState('')
   const [difficulty, setDifficulty] = useState('Easy')
   const [category, setCategory] = useState('Dinner')
+  const [vegetarian, setVegetarian] = useState(false)
   const [photos, setPhotos] = useState([])
   const [ingredients, setIngredients] = useState([newIngredient()])
   const [steps, setSteps] = useState([newStep()])
   // starts on whatever is picked in the profile preferences:
   const [visibility, setVisibility] = useState(() => (getPreferences().privateByDefault ? 'private' : 'public'))
   const [error, setError] = useState('')
+  // tags the form doesnt have a box for, kept so editing doesnt wipe them:
+  const [otherTags, setOtherTags] = useState([])
+  // null while it loads the recipe, then 'ok' or 'not-yours':
+  const [editState, setEditState] = useState(null)
+
+  // when editing, grab the recipe and put everything back into the form:
+  // uses the user id not the whole user so it doesnt reload and wipe your changes:
+  const userId = user?.id
+  useEffect(() => {
+    if (!editing || !userId) return
+    let cancelled = false
+    api(`/recipes/${encodeURIComponent(id)}`).then(({ data: recipe }) => {
+      if (cancelled) return
+      if (recipe.authorDetails?.id !== userId) return setEditState('not-yours')
+      const tags = recipe.tags || []
+      setTitle(recipe.title)
+      setDescription(recipe.description || '')
+      setPrepMinutes(String(recipe.prepMinutes))
+      setCookMinutes(String(recipe.cookMinutes))
+      setServes(String(recipe.servings))
+      setDifficulty(recipe.difficulty)
+      setCategory(categories.find(c => tags.includes(c.toLowerCase())) || 'Dinner')
+      setVegetarian(tags.includes('vegetarian'))
+      setVisibility(recipe.visibility === 'private' || tags.includes('private') ? 'private' : 'public')
+      setOtherTags(tags.filter(tag => !['vegetarian', 'private', ...categories.map(c => c.toLowerCase())].includes(tag)))
+      // the old cover has no file, its just the saved url so it gets sent back as it is:
+      setPhotos(recipe.imageUrl ? [{ name: 'Current photo', url: recipe.imageUrl }] : [])
+      setIngredients(recipe.ingredients.map(item => ({ ...newIngredient(), qty: item.quantity, unit: item.unit || '', name: item.name })))
+      setSteps(recipe.instructions.map(text => ({ ...newStep(), text })))
+      setEditState('ok')
+    }).catch(failure => {
+      // a 404 is what the api gives for someone elses private recipe too:
+      if (!cancelled) setEditState(failure.status === 404 ? 'not-yours' : failure.message)
+    })
+    return () => { cancelled = true }
+  }, [editing, id, userId])
 
   if (loading) return <p role="status">Checking your session…</p>
   if (authError) return <p role="alert">{authError}</p>
-  if (!user) return <p role="alert">401 — Sign in to create a recipe.</p>
+  // guests get a proper card now instead of the plain red 401 line, login brings them back here:
+  if (!user) return (
+    <section className="card guest-card">
+      <h1>{editing ? 'Log in to edit your recipe' : 'Got a recipe to share?'}</h1>
+      <p>{editing ? 'You need to be logged in as the person who posted it.' : 'Log in or make a free account to post your own recipes to Solent Spoon.'}</p>
+      <div className="guest-actions">
+        <Link className="btn btn-primary" to="/login" state={{ from: editing ? `/recipes/${id}/edit` : '/recipes/new' }}>Log in</Link>
+        <Link className="btn btn-outline" to="/signup" state={{ from: editing ? `/recipes/${id}/edit` : '/recipes/new' }}>Sign up</Link>
+      </div>
+    </section>
+  )
+  if (editing && !editState) return <p role="status">Loading recipe…</p>
+  // same card style as the guest one if its not your recipe:
+  if (editing && editState !== 'ok') return (
+    <section className="card guest-card">
+      <h1>{editState === 'not-yours' ? "You can't edit this recipe" : 'Something went wrong'}</h1>
+      <p>{editState === 'not-yours' ? 'Only the person who posted a recipe can edit it.' : editState}</p>
+      <div className="guest-actions">
+        <Link className="btn btn-primary" to="/">Back to recipes</Link>
+      </div>
+    </section>
+  )
 
-  // previews use URL.createObjectURL so the images show before anything is uploaded:
+  // previews use URL.createObjectURL so the image shows before anything is uploaded:
+  // a recipe only has one imageUrl so its just the one cover photo now, picking again swaps it:
   function handlePhotos(e) {
-    const files = Array.from(e.target.files)
-    setPhotos(files.map((file) => ({ name: file.name, url: URL.createObjectURL(file) })))
+    const files = Array.from(e.target.files).slice(0, 1)
+    photos.forEach(photo => URL.revokeObjectURL(photo.url))
+    setPhotos(files.map((file) => ({ name: file.name, url: URL.createObjectURL(file), file })))
     e.target.value = ''
   }
 
@@ -94,16 +178,15 @@ function CreateRecipe() {
       setError('Add a quantity for each ingredient, such as 100 or to taste.')
       return
     }
-    if (photos.length > 0) {
-      setError('Recipe photo uploads are not supported yet.')
-      return
-    }
     setBusy(true)
   
 
     try {
-      const result = await api('/recipes', {
-        method: 'POST',
+      // shrink the cover photo before sending, no photo just leaves imageUrl out:
+      // an old photo from editing has no file so it keeps its url:
+      const imageUrl = photos.length ? (photos[0].file ? await photoToDataUrl(photos[0].file) : photos[0].url) : null
+      const result = await api(editing ? `/recipes/${id}` : '/recipes', {
+        method: editing ? 'PATCH' : 'POST',
         body: {
           title: title.trim(),
           description: description.trim(),
@@ -111,7 +194,9 @@ function CreateRecipe() {
           cookMinutes: cook,
           servings: portions,
           difficulty: difficulty.toLowerCase(),
-          tags: [category.toLowerCase()],
+          // vegetarian is a tick box not a category since a curry can be vegetarian as well:
+          // private ones get a private tag as well as visibility so older private recipes still work:
+          tags: [category.toLowerCase(), ...otherTags, ...(vegetarian ? ['vegetarian'] : []), ...(visibility === 'private' ? ['private'] : [])],
           visibility,
           ingredients: filledIngredients.map(row => ({
             name: row.name.trim(),
@@ -119,6 +204,8 @@ function CreateRecipe() {
             unit: row.unit,
           })),
           instructions: filledSteps.map(row => row.text.trim()),
+          // editing sends null when the photo got removed so the old one actually goes:
+          ...((imageUrl || editing) && { imageUrl }),
         },
       })
   
@@ -137,11 +224,12 @@ function CreateRecipe() {
       <form onSubmit={handleSubmit} noValidate>
         {/* page title with the cancel and save buttons: */}
         <div className="create-header">
-          <h1>Make your own recipe</h1>
+          <h1>{editing ? 'Edit recipe' : 'Make your own recipe'}</h1>
           <div className="create-actions">
-            <button type="button" className="btn btn-outline" onClick={() => navigate(-1)}>Cancel</button>
+            {/* if you opened this page straight from a link there is nothing to go back to so cancel goes home: */}
+            <button type="button" className="btn btn-outline" onClick={() => (window.history.state?.idx ? navigate(-1) : navigate('/'))}>Cancel</button>
             <button type="submit" className="btn" disabled = {busy}>
-              {busy ? 'Saving...' : 'Save recipe'}
+              {busy ? 'Saving...' : editing ? 'Save changes' : 'Save recipe'}
               </button>
           </div>
         </div>
@@ -155,10 +243,11 @@ function CreateRecipe() {
               <h2>Basics</h2>
               <div className="field-grid">
                 <label className="full">Title
-                  <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} />
+                  {/* same limits as the api so you cant type more than it will save: */}
+                  <input type="text" maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} />
                 </label>
                 <label className="full">Short description
-                  <textarea rows="2" value={description} onChange={(e) => setDescription(e.target.value)} />
+                  <textarea rows="2" maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
                 </label>
                 <label>Prep time (mins)
                   <input type="number" min="0" max="10080" step="1" value={prepMinutes} onChange={e => setPrepMinutes(e.target.value)}/>
@@ -186,13 +275,17 @@ function CreateRecipe() {
                     ))}
                   </select>
                 </label>
+                <label className="full checkbox-label">
+                  <input type="checkbox" checked={vegetarian} onChange={(e) => setVegetarian(e.target.checked)} />
+                  Vegetarian
+                </label>
               </div>
             </div>
 
             <div className="card">
               <h2>Photos</h2>
-              <label>Add photos
-                <input type="file" accept="image/*" multiple onChange={handlePhotos} />
+              <label>Add a cover photo
+                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePhotos} />
               </label>
               {photos.length > 0 && (
                 <div className="photo-previews">

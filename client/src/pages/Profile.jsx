@@ -1,14 +1,20 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth.js'
 import RecipeList from '../components/RecipeList.jsx'
 import ProfileForm from '../components/ProfileForm.jsx'
 import Avatar from '../components/Avatar.jsx'
+import { api } from '../lib/api.js'
 
 export default function Profile() {
-  const { user, loading, error } = useAuth()
+  const { user, loading, error, updateUser } = useAuth()
   // the edit form is hidden until you press edit profile:
   const [editing, setEditing] = useState(false)
+  // /auth/me doesnt send the bio so it gets loaded from /me once you're logged in:
+  useEffect(() => {
+    if (!user?.id) return
+    api('/me').then(result => updateUser({ bio: result.data.bio }), () => {})
+  }, [user?.id])
   if (loading) return <p role="status">Checking your session…</p>
   if (error) return <p role="alert">{error}</p>
   if (!user) return <Navigate to="/login" state={{ from: '/profile' }} replace />
@@ -19,6 +25,8 @@ export default function Profile() {
       <div>
         <h1>My profile</h1>
         <p>Welcome, {user.name}.</p>
+        {/* the bio only shows if you've written one: */}
+        {user.bio && <p className="meta">{user.bio}</p>}
       </div>
     </div>
     {editing

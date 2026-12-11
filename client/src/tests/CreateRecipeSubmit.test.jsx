@@ -78,6 +78,59 @@ describe('Create recipe form', () => {
     expect(await screen.findByText('Recipe page')).toBeInTheDocument()
   })
 
+  it('adds the private tag when private is picked', async () => {
+    const user = userEvent.setup()
+    renderCreateRecipe()
+
+    // just the bits it needs to save plus vegetarian and private:
+    await user.type(screen.getByLabelText('Title'), 'Secret Dhal')
+    await user.type(screen.getByLabelText('Prep time (mins)'), '10')
+    await user.type(screen.getByLabelText('Cooking time (mins)'), '30')
+    await user.type(screen.getByLabelText('Serves'), '4')
+    await user.click(screen.getByLabelText('Vegetarian'))
+    await user.type(screen.getByLabelText('Quantity 1'), '200')
+    await user.type(screen.getByLabelText('Ingredient 1'), 'lentils')
+    await user.type(screen.getByLabelText('Step 1'), 'simmer the lentils')
+    await user.click(screen.getByRole('radio', { name: /Private/ }))
+    await user.click(screen.getByRole('button', { name: 'Save recipe' }))
+
+    // the api hides anything tagged private from everyone except the person who made it:
+    expect(api.mock.calls[0][1].body.tags).toEqual(['dinner', 'vegetarian', 'private'])
+  })
+
+  it('fills in your recipe on the edit page and saves it with PATCH', async () => {
+    const user = userEvent.setup()
+    // first call loads the recipe, the second one is the save:
+    api.mockResolvedValueOnce({ data: {
+      id: 7, title: 'Old Dhal', description: '', prepMinutes: 10, cookMinutes: 30, servings: 4, difficulty: 'Easy',
+      tags: ['curries', 'vegetarian', 'private'], imageUrl: 'data:image/jpeg;base64,abc', authorDetails: { id: 'test-user' },
+      ingredients: [{ quantity: '200', unit: 'g', name: 'lentils' }], instructions: ['simmer the lentils'],
+    } })
+    render(
+      <MemoryRouter initialEntries={['/recipes/7/edit']}>
+        <AuthContext.Provider value={auth}>
+          <Routes>
+            <Route path="/recipes/:id/edit" element={<CreateRecipe />} />
+            <Route path="/recipes/:id" element={<p>Recipe page</p>} />
+          </Routes>
+        </AuthContext.Provider>
+      </MemoryRouter>
+    )
+
+    // changing just the title should keep the photo and all the tags:
+    const title = await screen.findByDisplayValue('Old Dhal')
+    await user.clear(title)
+    await user.type(title, 'Better Dhal')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    const [path, options] = api.mock.calls[1]
+    expect(path).toBe('/recipes/7')
+    expect(options.method).toBe('PATCH')
+    expect(options.body.title).toBe('Better Dhal')
+    expect(options.body.tags).toEqual(['curries', 'vegetarian', 'private'])
+    expect(options.body.imageUrl).toBe('data:image/jpeg;base64,abc')
+  })
+
   it('does not save anything if the form is not filled in', async () => {
     // ARRANGE
     const user = userEvent.setup()

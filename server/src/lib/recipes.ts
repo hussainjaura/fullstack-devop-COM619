@@ -46,8 +46,9 @@ export async function getRecipe(id: string, viewerId?: string) {
   const result = await query(`SELECT ${summaryColumns}, ${likeColumns("$2")}, r.ingredients, r.instructions, r.source_data AS "sourceData"
     FROM recipes r JOIN users u ON u.id = r.author_id
     WHERE r.id = $1
-      AND (r.visibility = 'public' OR r.author_id = $2::uuid)`,
+      AND ((r.visibility = 'public' AND NOT ('private' = ANY(r.tags))) OR r.author_id = $2::uuid)`,
     [databaseId, viewerId ?? null]);
+  // someone elses private recipe just looks like it doesnt exist, works for the visibility column and the old private tag:
   if (!result.rows[0]) throw new ApiError(404, "NOT_FOUND", "Recipe not found.");
   return result.rows[0];
 }
@@ -84,16 +85,21 @@ export async function listRecipes(url: string, scope?: { authorId?: string; save
    */
   function add(sql: string, value: unknown) {
     values.push(value);
-    where.push(sql.replace("?", `$${values.length}`));
+    // replaceAll so one value can be used twice, the search needs it for the title check too:
+    where.push(sql.replaceAll("?", `$${values.length}`));
   }
   add("(r.visibility = 'public' OR r.author_id = ?::uuid)", viewerId ?? null);
-  if (params.q) add("r.search_document @@ plainto_tsquery('english', ?)", params.q);
+  // full text search only matches whole words so typing "chick" found nothing, the title check catches half typed words:
+  if (params.q) add("(r.search_document @@ plainto_tsquery('english', ?) OR r.title ILIKE '%' || ? || '%')", params.q);
   if (params.tag) add("r.tags @> ARRAY[?]::text[]", params.tag);
   if (params.difficulty) add("r.difficulty = ?", params.difficulty);
   if (params.maxTime !== undefined) add("r.prep_minutes + r.cook_minutes <= ?", params.maxTime);
   if (params.authorId) add("r.author_id = ?", params.authorId);
   if (scope?.authorId) add("r.author_id = ?", scope.authorId);
   if (scope?.savedBy) add("EXISTS (SELECT 1 FROM favorites f WHERE f.recipe_id = r.id AND f.user_id = ?)", scope.savedBy);
+  // recipes with the private tag only show up for the person who made them, no db change needed:
+  if (viewerId) add("(NOT ('private' = ANY(r.tags)) OR r.author_id = ?)", viewerId);
+  else where.push("NOT ('private' = ANY(r.tags))");
   const filter = where.length ? `WHERE ${where.join(" AND ")}` : "";
   // Fixed SQL fragments only; sort the complete result before applying pagination.
   const order = params.sort === "quickest"

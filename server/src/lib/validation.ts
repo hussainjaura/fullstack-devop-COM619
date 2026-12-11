@@ -217,7 +217,11 @@ export function recipeInput(value: unknown, partial = false): Partial<RecipeInpu
   // URLs are stored only; validation does not fetch images or confirm they exist.
   if (!partial || "imageUrl" in input) {
     out.imageUrl = null;
-    if (input.imageUrl !== null && input.imageUrl !== undefined) {
+    // photos from the create page come as a small base64 data url because there's no file storage:
+    if (typeof input.imageUrl === "string" && input.imageUrl.startsWith("data:")) {
+      if (input.imageUrl.length > 60000 || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(input.imageUrl)) invalid("imageUrl photo must be a small jpeg, png or webp.");
+      out.imageUrl = input.imageUrl;
+    } else if (input.imageUrl !== null && input.imageUrl !== undefined) {
       const url = text(input.imageUrl, "imageUrl", 1, 2048);
       let parsed: URL;
       try { parsed = new URL(url); } catch { invalid("imageUrl must be a valid HTTPS URL."); }

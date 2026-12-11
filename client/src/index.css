@@ -611,6 +611,19 @@ html {
   margin: 0;
 }
 
+/* small label on private recipes, same green as the owner bar: */
+.private-pill {
+  align-self: flex-start;
+  display: inline-block;
+  margin-bottom: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--basil-50);
+  color: var(--basil);
+  font-size: 0.75rem;
+  font-weight: bold;
+}
+
 .author {
   font-size: 0.9rem;
   color: var(--muted);
@@ -727,6 +740,10 @@ html {
   align-items: center;
   justify-content: center;
 }
+
+/* a real photo fills the banner box now instead of spilling out over the owner bar: */
+.detail-banner { overflow: hidden; }
+.detail-banner .detail-image { height: 100%; max-width: none; max-height: none; border-radius: 0; }
 
 .detail-columns {
   display: grid;
@@ -908,6 +925,8 @@ html {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  /* grid items wont shrink smaller than their content without this, it pushed the form off phones: */
+  min-width: 0;
 }
 
 .card {
@@ -985,6 +1004,12 @@ html {
   margin-bottom: 8px;
 }
 .ingredient-row > * {
+  min-width: 0;
+}
+
+/* same here, lets the qty, unit and name boxes squeeze into the row: */
+.ingredient-row input,
+.ingredient-row select {
   min-width: 0;
 }
 
@@ -1136,7 +1161,8 @@ main.container:has(.auth-page) {
   border-color: var(--tomato);
 }
 
-.auth-form .checkbox-label {
+.auth-form .checkbox-label,
+.card .checkbox-label {
   flex-direction: row;
   align-items: center;
   gap: 10px;
@@ -2094,7 +2120,10 @@ main.container:has(.auth-page) {
   .recipe-card:hover .recipe-image img {
     transform: none;
   }
+}
 
+/* the bottom bar was stuck inside the reduced motion block so phones never saw it, it goes here now: */
+@media (max-width: 600px) {
   /* the bar sits fixed at the bottom so the page gets extra space underneath it; */
   body {
     padding-bottom: 64px;
@@ -2148,6 +2177,13 @@ main.container:has(.auth-page) {
   gap: 8px;
   margin-left: auto;
 }
+
+/* card for guests on the create page, was just a red 401 line before; */
+.guest-card { max-width: 480px; margin: 48px auto; text-align: center; border-top: 4px solid var(--saffron); box-shadow: var(--shadow-md); }
+.guest-card h1 { font-family: 'Bricolage Grotesque', sans-serif; color: var(--basil); margin: 8px 0; }
+.guest-card p { color: var(--muted); }
+.guest-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 20px; }
+
 /* confirmation before deleting your recipe */
 .delete-dialog {
   box-sizing: border-box;

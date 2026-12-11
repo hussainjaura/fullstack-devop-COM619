@@ -40,9 +40,27 @@ function FavoriteButton({ id }) {
 }
 
 // scales the number at the start of an amount so "200 g" for 4 becomes "100 g" for 2;
-// rounds to one decimal place and leaves amounts like "½" alone because they have no plain number;
+// it reads "1 1/2" and "1/2" as well now, before it only grabbed the first number so 1 1/2 doubled into 2 1/2;
+// leaves amounts like "½" alone because they have no plain number;
 function scaleAmount(amount, factor) {
-  return amount.replace(/^\d+(\.\d+)?/, (num) => String(Math.round(Number(num) * factor * 10) / 10))
+  if (factor === 1) return amount
+  return amount.replace(/^(\d+ \d+\/\d+|\d+\/\d+|\d+(\.\d+)?)/, (num) => {
+    const [whole, frac] = num.includes(' ') ? num.split(' ') : ['0', num]
+    const [top, bottom = 1] = frac.split('/').map(Number)
+    const value = (Number(whole) + top / bottom) * factor
+    return num.includes('/') ? toFraction(value) : String(Math.round(value * 100) / 100)
+  })
+}
+
+// turns 2.5 back into "2 1/2", goes to the nearest 1/24 so halves thirds quarters and eighths all work;
+function toFraction(value) {
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a)
+  const parts = Math.round(value * 24)
+  const whole = Math.floor(parts / 24)
+  const rest = parts % 24
+  if (!rest) return String(whole)
+  const d = gcd(rest, 24)
+  return `${whole ? whole + ' ' : ''}${rest / d}/${24 / d}`
 }
 
 // the recipe comes from the api now instead of the placeholder data:
@@ -52,9 +70,9 @@ function RecipeDetail() {
   const { user, loading: authLoading } = useAuth()
   const { data, loading, error } = useApi(`/recipes/${encodeURIComponent(id)}`)
   // kept here so the "3 comments" pill at the top changes when a comment is posted;
-  // starts at 0 and the comments section sends the real number once it loads:
-  const [commentCount, setCommentCount] = useState(0)
-  // delete asks are you sure inside the bar instead of a browser popup:
+  // starts as null so it doesnt say 0 comments while they load, the comments section sends the real number:
+  const [commentCount, setCommentCount] = useState(null)
+  // delete asks are you sure in a popup dialog before it deletes anything:
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState(null)
@@ -66,7 +84,9 @@ function RecipeDetail() {
 
   const recipe = data.data
   // the api sends a category for imported recipes and tags for the rest so use whichever is there:
-  const label = recipe.recipeCategory || recipe.tags?.join(' · ')
+  // the private tag is just for hiding it so dont show it with the others:
+  const label = recipe.recipeCategory || recipe.tags?.filter(tag => tag !== 'private').join(' · ')
+  const isPrivate = recipe.visibility === 'private' || recipe.tags?.includes('private')
   const { oven } = getPreferences()
   // servings stepper on the ingredients card starts at what the recipe serves;
   const startServings = recipe.servings || null
@@ -94,8 +114,16 @@ function RecipeDetail() {
       {isMine && (
         <>
           <div className="owner-bar">
-            <span className="owner-label">Your recipe</span>
+            <span className="owner-label">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.5 2.5L16 9.5" /></svg>
+              {isPrivate ? 'Your recipe · Private, only you can see it' : 'Your recipe'}
+            </span>
             <div className="owner-actions">
+              {/* edit goes to the create page but filled in with this recipe: */}
+              <Link to={`/recipes/${recipe.id}/edit`} className="owner-btn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></svg>
+                Edit recipe
+              </Link>
               <button
                 type="button"
                 className="owner-btn danger"
@@ -104,6 +132,7 @@ function RecipeDetail() {
                   setConfirmDelete(true)
                 }}
               >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>
                 Delete recipe
               </button>
             </div>
@@ -156,7 +185,7 @@ function RecipeDetail() {
           <div className="detail-actions">
             <LikeButton recipe={recipe} />
             {!authLoading && (user ? <FavoriteButton key={`${user.id}-${recipe.id}`} id={recipe.id} /> : <Link className="btn" to="/login" state={{ from: `/recipes/${recipe.id}` }}>Log in to save this recipe</Link>)}
-            <a href="#comments" className="btn btn-outline pill">{commentCount} {commentCount === 1 ? 'comment' : 'comments'}</a>
+            <a href="#comments" className="btn btn-outline pill">{commentCount === null ? 'Comments' : `${commentCount} ${commentCount === 1 ? 'comment' : 'comments'}`}</a>
           </div>
         </div>
       </div>

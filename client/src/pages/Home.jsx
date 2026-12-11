@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import RecipeList from '../components/RecipeList.jsx'
 import { useAuth } from '../lib/auth.js'
@@ -17,11 +17,13 @@ const filters = [
 function Home() {
   // the search lives in the url as ?q= so the header search box can fill it in:
   const [params, setParams] = useSearchParams()
-  const search = params.get('q') || ''
-  // replace stops every letter you type being added to the back button history;
-  const setSearch = (value) => setParams(value ? { q: value } : {}, { replace: true })
+  const urlSearch = params.get('q') || ''
+  // the box keeps its own text now, reading it back from the url was too slow and ate letters:
+  const [search, setSearch] = useState(urlSearch)
+  // remembers what we last put in the url so only the header search changes the box:
+  const lastWritten = useRef(urlSearch)
   // query is what actually gets sent to the api, it starts with whatever is in the url:
-  const [query, setQuery] = useState(search.trim())
+  const [query, setQuery] = useState(urlSearch.trim())
   const [activeFilter, setActiveFilter] = useState('All')
   const [sortBy, setSortBy] = useState('newest')
   const filter = filters.find((f) => f.label === activeFilter)
@@ -29,10 +31,23 @@ function Home() {
   const { user, loading } = useAuth()
 
   // waits 300ms after you stop typing before searching so the api doesn't get a request for every letter:
+  // the url gets updated here too, replace stops every search being added to the back button history:
   useEffect(() => {
-    const timer = setTimeout(() => setQuery(search.trim()), 300)
+    const timer = setTimeout(() => {
+      setQuery(search.trim())
+      lastWritten.current = search
+      setParams(search ? { q: search } : {}, { replace: true })
+    }, 300)
     return () => clearTimeout(timer)
   }, [search])
+
+  // someone searched from the header so the url changed, copy it into the box:
+  useEffect(() => {
+    if (urlSearch !== lastWritten.current) {
+      lastWritten.current = urlSearch
+      setSearch(urlSearch)
+    }
+  }, [urlSearch])
 
   // jumps down to the recipes, without the smooth scroll if the user has asked for less motion:
   function startBrowsing() {

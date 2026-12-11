@@ -31,6 +31,12 @@ function RecipeListContent({
 
   const { data, loading, error } = useApi(`${endpoint}?${params}`, version)
 
+  // removing the only favourite on the last page left you stuck on an empty page with no buttons so jump back to the last real page:
+  const totalPages = data?.pagination.totalPages
+  useEffect(() => {
+    if (totalPages !== undefined && page > Math.max(totalPages, 1)) setPage(Math.max(totalPages, 1))
+  }, [page, totalPages])
+
   if (loading) return <p className="list-state" role="status">Loading recipes…</p>
   if (error) return <p className="list-state list-state-error" role="alert">{error.message}</p>
 
