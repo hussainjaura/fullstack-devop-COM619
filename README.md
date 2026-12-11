@@ -115,3 +115,6 @@ It serves its original `/` and `/about` pages at `http://localhost:5000`. The re
 ## After merging the backend move
 
 Pull the team branch, install the backend dependencies in `server/`, and place your private environment file at `server/.env.local`. Update IDE run configurations to use `server/` as their working directory. Coordinate with the team before merging to avoid conflicting work on the old paths.
+
+##
+Testing deployment workflow.
