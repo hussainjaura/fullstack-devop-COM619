@@ -146,6 +146,7 @@ export interface RecipeInput {
   difficulty: "easy" | "medium" | "hard";
   tags: string[];
   imageUrl: string | null;
+  visibility: "public" | "private";
 }
 
 /**
@@ -173,7 +174,7 @@ export function recipeInput(value: unknown, partial?: false): RecipeInput;
  */
 export function recipeInput(value: unknown, partial = false): Partial<RecipeInput> {
   const input = object(value);
-  fields(input, ["title", "description", "ingredients", "instructions", "prepMinutes", "cookMinutes", "servings", "difficulty", "tags", "imageUrl"]);
+  fields(input, ["title", "description", "ingredients", "instructions", "prepMinutes", "cookMinutes", "servings", "difficulty", "tags", "imageUrl", "visibility"]);
   if (partial && Object.keys(input).length === 0) invalid("Provide at least one field to update.");
   const out: Partial<RecipeInput> = {};
   if (!partial || "title" in input) out.title = text(input.title, "title", 1, 160);
@@ -228,6 +229,18 @@ export function recipeInput(value: unknown, partial = false): Partial<RecipeInpu
       out.imageUrl = url;
     }
   }
+    // new recipes default to public; patches leave visibility alone unless supplied:
+    if (!partial || "visibility" in input) {
+      const visibility = input.visibility === undefined && !partial
+        ? "public"
+        : input.visibility;
+
+      if (visibility !== "public" && visibility !== "private") {
+        invalid("visibility must be public or private.");
+      }
+
+      out.visibility = visibility;
+    }
   return out;
 }
 

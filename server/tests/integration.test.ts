@@ -310,7 +310,113 @@ test("PostgreSQL-backed account, recipe and saved-recipe lifecycle", async t => 
     assert.equal((await (await api("/api/me/favorites", "GET", undefined, readerCookie)).json()).pagination.total, 0);
     assert.equal((await api(`/api/recipes/${recipeId}/favorite`, "PUT", undefined, readerCookie)).status, 404);
   });
+  await t.test("private recipes are accessible only to their owner", async () => {
+    const created = await api("/api/recipes", "POST", {
+      title: "Private recipe test",
+      ingredients: [{ name: "Rice", quantity: "1", unit: "cup" }],
+      instructions: ["Cook the rice."],
+      prepMinutes: 5,
+      cookMinutes: 15,
+      servings: 2,
+      difficulty: "easy",
+      visibility: "private"
+    }, authorCookie);
 
+    assert.equal(created.status, 201, await created.clone().text());
+    const recipe = (await created.json()).data;
+    const path = `/api/recipes/${recipe.id}`;
+
+    try {
+      assert.equal(recipe.visibility, "private");
+
+      // both URL formats must enforce privacy:
+      for (const id of [recipe.id, recipe.uuid]) {
+        assert.equal(
+          (await api(`/api/recipes/${id}`, "GET", undefined, authorCookie)).status,
+          200
+        );
+
+        for (const cookie of [undefined, readerCookie]) {
+          assert.equal(
+            (await api(`/api/recipes/${id}`, "GET", undefined, cookie)).status,
+            404
+          );
+          assert.equal(
+            (await api(`/api/recipes/${id}/comments`, "GET", undefined, cookie)).status,
+            404
+          );
+        }
+      }
+
+      // another account cannot interact with or change the private recipe:
+      for (const suffix of ["like", "favorite"]) {
+        assert.equal(
+          (await api(`${path}/${suffix}`, "PUT", undefined, readerCookie)).status,
+          404
+        );
+      }
+      assert.equal(
+        (await api(`${path}/comments`, "POST", { body: "Hidden?" }, readerCookie)).status,
+        404
+      );
+      assert.equal(
+        (await api(path, "PATCH", { visibility: "public" }, readerCookie)).status,
+        404
+      );
+
+      // filtering by the author's ID must not bypass privacy:
+      for (const cookie of [undefined, readerCookie]) {
+        const response = await api(
+          `/api/recipes?authorId=${authorId}&limit=100`,
+          "GET", undefined, cookie
+        );
+        assert.equal(response.status, 200);
+        const list = await response.json();
+        assert.equal(
+          list.data.some((item: { id: number }) => item.id === recipe.id),
+          false
+        );
+        assert.equal(list.pagination.total, list.data.length);
+      }
+
+      const ownResponse = await api(
+        "/api/me/recipes?limit=100", "GET", undefined, authorCookie
+      );
+      assert.equal(ownResponse.status, 200);
+      const own = await ownResponse.json();
+      assert.ok(own.data.some((item: { id: number }) => item.id === recipe.id));
+
+      // public recipes become readable, and old favourites disappear if made private:
+      const published = await api(
+        path, "PATCH", { visibility: "public" }, authorCookie
+      );
+      assert.equal(published.status, 200);
+      assert.equal((await api(path)).status, 200);
+      assert.equal(
+        (await api(`${path}/favorite`, "PUT", undefined, readerCookie)).status,
+        204
+      );
+
+      const hidden = await api(
+        path, "PATCH", { visibility: "private" }, authorCookie
+      );
+      assert.equal(hidden.status, 200);
+      assert.equal((await api(path)).status, 404);
+
+      const savedResponse = await api(
+        "/api/me/favorites?limit=100", "GET", undefined, readerCookie
+      );
+      assert.equal(savedResponse.status, 200);
+      const saved = await savedResponse.json();
+      assert.equal(
+        saved.data.some((item: { id: number }) => item.id === recipe.id),
+        false
+      );
+    } finally {
+      const removed = await api(path, "DELETE", undefined, authorCookie);
+      assert.equal(removed.status, 204);
+    }
+  });
   /** Changes stored expiry directly to avoid waiting seven days; checks revocation and rejects on failure. */
   await t.test("logout revokes sessions and expired sessions cannot authenticate", async () => {
     assert.equal((await api("/api/auth/logout", "POST", undefined, authorCookie)).status, 204);
@@ -339,7 +445,7 @@ test("PostgreSQL-backed account, recipe and saved-recipe lifecycle", async t => 
 
   await t.test("database constraints, migration history, numeric IDs and root API index", async () => {
     const migrations = await pool.query<{ name: string; checksum: string }>("SELECT name, checksum FROM schema_migrations ORDER BY name");
-    assert.deepEqual(migrations.rows.map(row => row.name), ["001_initial.sql", "002_recipe_public_ids.sql", "003_import_foodcom_recipes.sql", "004_recipe_likes.sql", "005_recipe_comments.sql", "006_user_profiles.sql"]);
+    assert.deepEqual(migrations.rows.map(row => row.name), ["001_initial.sql", "002_recipe_public_ids.sql", "003_import_foodcom_recipes.sql", "004_recipe_likes.sql", "005_recipe_comments.sql", "006_user_profiles.sql", "007_recipe_visibility.sql"]);
     assert.ok(migrations.rows.every(row => /^[a-f0-9]{64}$/.test(row.checksum)));
     const ids = await pool.query<{ count: number; unique_count: number }>("SELECT count(*)::int AS count, count(DISTINCT public_id)::int AS unique_count FROM recipes");
     assert.equal(ids.rows[0].count, ids.rows[0].unique_count);
@@ -378,7 +484,7 @@ test("PostgreSQL-backed account, recipe and saved-recipe lifecycle", async t => 
       assert.match(run(), /Applied 001_initial\.sql/);
       assert.match(run(), /Database is up to date/);
       const migrations = await freshPool.query<{ name: string }>("SELECT name FROM schema_migrations ORDER BY name");
-      assert.deepEqual(migrations.rows.map(row => row.name), ["001_initial.sql", "002_recipe_public_ids.sql", "003_import_foodcom_recipes.sql", "004_recipe_likes.sql", "005_recipe_comments.sql", "006_user_profiles.sql"]);
+      assert.deepEqual(migrations.rows.map(row => row.name), ["001_initial.sql", "002_recipe_public_ids.sql", "003_import_foodcom_recipes.sql", "004_recipe_likes.sql", "005_recipe_comments.sql", "006_user_profiles.sql","007_recipe_visibility.sql"]);
       const publicId = await freshPool.query<{ is_identity: string }>(`SELECT is_identity FROM information_schema.columns
         WHERE table_schema = 'public' AND table_name = 'recipes' AND column_name = 'public_id'`);
       assert.equal(publicId.rows[0].is_identity, "YES");

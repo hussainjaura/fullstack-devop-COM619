@@ -4,7 +4,7 @@ import { useAuth } from '../lib/auth.js'
 import { api } from '../lib/api.js'
 import Avatar from './Avatar.jsx'
 
-// shows 2 days ago style this way it looks proffesional: 
+// shows 2 days ago style this way it looks proffesional:
 function timeAgo(iso) {
   const mins = Math.floor((Date.now() - new Date(iso)) / 60000)
   if (mins < 1) return 'just now'

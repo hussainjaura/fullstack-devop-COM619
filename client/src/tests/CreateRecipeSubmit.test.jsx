@@ -63,6 +63,7 @@ describe('Create recipe form', () => {
     expect(api).toHaveBeenCalledTimes(1)
     expect(api).toHaveBeenCalledWith('/recipes', { method: 'POST', body: {
       title: 'Test Tacos',
+      visibility:'public',
       description: 'quick tacos for after uni',
       prepMinutes: 5,
       cookMinutes: 20,

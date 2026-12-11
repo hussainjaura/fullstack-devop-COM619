@@ -81,7 +81,7 @@ function CreateRecipe() {
       setDifficulty(recipe.difficulty)
       setCategory(categories.find(c => tags.includes(c.toLowerCase())) || 'Dinner')
       setVegetarian(tags.includes('vegetarian'))
-      setVisibility(tags.includes('private') ? 'private' : 'public')
+      setVisibility(recipe.visibility === 'private' || tags.includes('private') ? 'private' : 'public')
       setOtherTags(tags.filter(tag => !['vegetarian', 'private', ...categories.map(c => c.toLowerCase())].includes(tag)))
       // the old cover has no file, its just the saved url so it gets sent back as it is:
       setPhotos(recipe.imageUrl ? [{ name: 'Current photo', url: recipe.imageUrl }] : [])
@@ -195,8 +195,9 @@ function CreateRecipe() {
           servings: portions,
           difficulty: difficulty.toLowerCase(),
           // vegetarian is a tick box not a category since a curry can be vegetarian as well:
-          // private ones get a private tag as well and the api hides those from everyone else:
+          // private ones get a private tag as well as visibility so older private recipes still work:
           tags: [category.toLowerCase(), ...otherTags, ...(vegetarian ? ['vegetarian'] : []), ...(visibility === 'private' ? ['private'] : [])],
+          visibility,
           ingredients: filledIngredients.map(row => ({
             name: row.name.trim(),
             quantity: row.qty.trim(),

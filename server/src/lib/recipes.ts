@@ -10,7 +10,7 @@ import { listParams, type RecipeInput } from "./validation";
 const summaryColumns = `r.public_id::double precision AS id, r.id AS uuid, r.title, r.description, r.prep_minutes AS "prepMinutes",
   r.cook_minutes AS "cookMinutes", (r.prep_minutes + r.cook_minutes) AS "totalMinutes",
   (r.prep_minutes + r.cook_minutes) AS time, r.servings, initcap(r.difficulty) AS difficulty, r.tags, r.image_url AS "imageUrl",
-  r.created_at AS "createdAt", r.updated_at AS "updatedAt",
+  r.created_at AS "createdAt", r.updated_at AS "updatedAt", r.visibility,
   COALESCE(r.source_author_name, u.name) AS author,
   json_build_object('id', COALESCE(r.source_author_id, u.id::text), 'name', COALESCE(r.source_author_name, u.name)) AS "authorDetails",
   r.source_dataset AS "sourceDataset", r.source_recipe_id AS "sourceRecipeId",
@@ -30,7 +30,8 @@ function likeColumns(viewerParameter: string) {
 const columns: Record<keyof RecipeInput, string> = {
   title: "title", description: "description", ingredients: "ingredients", instructions: "instructions",
   prepMinutes: "prep_minutes", cookMinutes: "cook_minutes", servings: "servings",
-  difficulty: "difficulty", tags: "tags", imageUrl: "image_url"
+  difficulty: "difficulty", tags: "tags", imageUrl: "image_url",
+  visibility: "visibility"
 };
 
 /**
@@ -44,8 +45,10 @@ export async function getRecipe(id: string, viewerId?: string) {
   const databaseId = await resolveRecipeUuid(id);
   const result = await query(`SELECT ${summaryColumns}, ${likeColumns("$2")}, r.ingredients, r.instructions, r.source_data AS "sourceData"
     FROM recipes r JOIN users u ON u.id = r.author_id
-    WHERE r.id = $1 AND (NOT ('private' = ANY(r.tags)) OR r.author_id = $2::uuid)`, [databaseId, viewerId ?? null]);
-  // someone elses private recipe just looks like it doesnt exist:
+    WHERE r.id = $1
+      AND ((r.visibility = 'public' AND NOT ('private' = ANY(r.tags))) OR r.author_id = $2::uuid)`,
+    [databaseId, viewerId ?? null]);
+  // someone elses private recipe just looks like it doesnt exist, works for the visibility column and the old private tag:
   if (!result.rows[0]) throw new ApiError(404, "NOT_FOUND", "Recipe not found.");
   return result.rows[0];
 }
@@ -85,6 +88,7 @@ export async function listRecipes(url: string, scope?: { authorId?: string; save
     // replaceAll so one value can be used twice, the search needs it for the title check too:
     where.push(sql.replaceAll("?", `$${values.length}`));
   }
+  add("(r.visibility = 'public' OR r.author_id = ?::uuid)", viewerId ?? null);
   // full text search only matches whole words so typing "chick" found nothing, the title check catches half typed words:
   if (params.q) add("(r.search_document @@ plainto_tsquery('english', ?) OR r.title ILIKE '%' || ? || '%')", params.q);
   if (params.tag) add("r.tags @> ARRAY[?]::text[]", params.tag);
@@ -126,11 +130,13 @@ export async function listRecipes(url: string, scope?: { authorId?: string; save
  */
 export async function createRecipe(authorId: string, input: RecipeInput) {
   const id = randomUUID();
+
   await query(`INSERT INTO recipes (id, author_id, title, description, ingredients, instructions,
-    prep_minutes, cook_minutes, servings, difficulty, tags, image_url)
-    VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12)`,
+    prep_minutes, cook_minutes, servings, difficulty, tags, image_url, visibility)
+    VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, $13)`,
   [id, authorId, input.title, input.description, JSON.stringify(input.ingredients), input.instructions,
-    input.prepMinutes, input.cookMinutes, input.servings, input.difficulty, input.tags, input.imageUrl]);
+    input.prepMinutes, input.cookMinutes, input.servings, input.difficulty, input.tags,
+    input.imageUrl, input.visibility]);
   return getRecipe(id, authorId);
 }
 
@@ -185,7 +191,13 @@ export async function saveRecipe(id: string, userId: string) {
    * @returns Resolves without a value after saving; 404/SQL failures reject and trigger rollback.
    */
   await transaction(async client => {
-    const exists = await client.query("SELECT id FROM recipes WHERE id = $1 FOR KEY SHARE", [databaseId]);
+    const exists = await client.query(
+      `SELECT id FROM recipes
+        WHERE id = $1
+        AND (visibility = 'public' OR author_id = $2::uuid)
+        FOR SHARE`,
+      [databaseId, userId]
+    );
     if (!exists.rowCount) throw new ApiError(404, "NOT_FOUND", "Recipe not found.");
     await client.query("INSERT INTO favorites (user_id, recipe_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [userId, databaseId]);
   });
@@ -218,7 +230,13 @@ export async function unsaveRecipe(id: string, userId: string) {
 export async function setRecipeLike(id: string, userId: string, liked: boolean): Promise<void> {
   const databaseId = await resolveRecipeUuid(id);
   await transaction(async client => {
-    const exists = await client.query("SELECT id FROM recipes WHERE id = $1 FOR KEY SHARE", [databaseId]);
+    const exists = await client.query(
+      `SELECT id FROM recipes
+        WHERE id = $1
+        AND (visibility = 'public' OR author_id = $2::uuid)
+        FOR SHARE`,
+      [databaseId, userId]
+    );
     if (!exists.rowCount) throw new ApiError(404, "NOT_FOUND", "Recipe not found.");
     if (liked) {
       await client.query("INSERT INTO recipe_likes (user_id, recipe_id) VALUES ($1, $2) ON CONFLICT (user_id, recipe_id) DO NOTHING", [userId, databaseId]);

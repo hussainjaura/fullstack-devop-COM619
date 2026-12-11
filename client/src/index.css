@@ -999,9 +999,12 @@ html {
 
 .ingredient-row {
   display: grid;
-  grid-template-columns: 70px 90px 1fr auto;
+  grid-template-columns: 70px 90px minmax(0,1fr) auto;
   gap: 8px;
   margin-bottom: 8px;
+}
+.ingredient-row > * {
+  min-width: 0;
 }
 
 /* same here, lets the qty, unit and name boxes squeeze into the row: */
@@ -1840,7 +1843,16 @@ main.container:has(.auth-page) {
   }
 
   .ingredient-row {
-    grid-template-columns: 60px 80px 1fr auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;
+  }
+  .ingredient-row > input[placeholder="Ingredient"] {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .ingredient-row > .remove-btn {
+    grid-column: 3;
+    grid-row: 1;
+    min-height: 44px;
   }
 
   .detail-columns,
@@ -2171,3 +2183,43 @@ main.container:has(.auth-page) {
 .guest-card h1 { font-family: 'Bricolage Grotesque', sans-serif; color: var(--basil); margin: 8px 0; }
 .guest-card p { color: var(--muted); }
 .guest-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 20px; }
+
+/* confirmation before deleting your recipe */
+.delete-dialog {
+  box-sizing: border-box;
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  margin: auto;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 30%);
+}
+
+.delete-dialog::backdrop {
+  background: rgb(0 0 0 / 65%);
+}
+
+.delete-dialog h2 {
+  margin: 0 0 12px;
+}
+
+.delete-dialog p {
+  overflow-wrap: anywhere;
+}
+
+.delete-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.delete-dialog-confirm {
+  background: #b42318;
+  color: white;
+}
