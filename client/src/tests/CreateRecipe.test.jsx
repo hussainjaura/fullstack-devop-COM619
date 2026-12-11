@@ -24,7 +24,7 @@ describe('Create recipe page', () => {
     try {
       renderCreateRecipe({ user: null, loading: false, error: null })
       expect(screen.queryByRole('button', { name: 'Save recipe' })).not.toBeInTheDocument()
-      expect(screen.getByRole('alert')).toHaveTextContent('401')
+      expect(screen.getByRole('link', { name: 'Log in' })).toBeInTheDocument()
     } finally {
       localStorage.removeItem('currentUser')
     }

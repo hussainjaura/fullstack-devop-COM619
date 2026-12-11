@@ -38,8 +38,17 @@ function CreateRecipe() {
 
   if (loading) return <p role="status">Checking your session…</p>
   if (authError) return <p role="alert">{authError}</p>
-  // guests get a login link that brings them straight back here, it was a dead end before:
-  if (!user) return <p role="alert">401 — <Link to="/login" state={{ from: '/recipes/new' }}>Log in</Link> to create a recipe.</p>
+  // guests get a proper card now instead of the plain red 401 line, login brings them back here:
+  if (!user) return (
+    <section className="card guest-card">
+      <h1>Got a recipe to share?</h1>
+      <p>Log in or make a free account to post your own recipes to Solent Spoon.</p>
+      <div className="guest-actions">
+        <Link className="btn btn-primary" to="/login" state={{ from: '/recipes/new' }}>Log in</Link>
+        <Link className="btn btn-outline" to="/signup" state={{ from: '/recipes/new' }}>Sign up</Link>
+      </div>
+    </section>
+  )
 
   // previews use URL.createObjectURL so the images show before anything is uploaded:
   function handlePhotos(e) {

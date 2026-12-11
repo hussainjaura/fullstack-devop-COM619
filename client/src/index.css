@@ -2145,3 +2145,9 @@ main.container:has(.auth-page) {
   gap: 8px;
   margin-left: auto;
 }
+
+/* card for guests on the create page, was just a red 401 line before; */
+.guest-card { max-width: 480px; margin: 48px auto; text-align: center; border-top: 4px solid var(--saffron); box-shadow: var(--shadow-md); }
+.guest-card h1 { font-family: 'Bricolage Grotesque', sans-serif; color: var(--basil); margin: 8px 0; }
+.guest-card p { color: var(--muted); }
+.guest-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 20px; }
