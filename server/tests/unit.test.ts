@@ -273,6 +273,9 @@ test("recipe validation rejects invalid types and unsafe image URLs", () => {
     assert.throws(() => recipeInput({ imageUrl }, true), ApiError);
   }
   assert.equal(recipeInput({ imageUrl: "https://example.com/a.png" }, true).imageUrl, "https://example.com/a.png");
+  // cover photos from the create page come as small data urls, only images though:
+  assert.equal(recipeInput({ imageUrl: "data:image/jpeg;base64,AAAA" }, true).imageUrl, "data:image/jpeg;base64,AAAA");
+  assert.throws(() => recipeInput({ imageUrl: "data:text/html;base64,AAAA" }, true), ApiError);
 });
 
 /** Checks ambiguous query forms and pagination bounds; returns void or throws an assertion. */
@@ -420,4 +423,6 @@ test("recipe list orders before pagination and binds combined filters", async t 
   assert.deepEqual(statements[0].values, ["curry", "vegetarian", 30, 10, 10, null]);
   await listRecipes("http://local/recipes");
   assert.match(statements[1].sql, /ORDER BY r.created_at DESC, r.id DESC\s+LIMIT/);
+  // guests never get recipes with the private tag:
+  assert.match(statements[1].sql, /NOT \('private' = ANY\(r.tags\)\)/);
 });

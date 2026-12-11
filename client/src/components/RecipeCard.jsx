@@ -107,6 +107,8 @@ function RecipeCard({ recipe }) {
 
         <div className="recipe-body">
           {/* long titles are cut to two lines by the CSS, the full title is still in the page for screen readers and shows on hover: */}
+          {/* only you can see your private ones so this shows up in my recipes: */}
+          {recipe.tags?.includes('private') && <span className="private-pill">Private</span>}
           <h3 title={recipe.title}>{recipe.title}</h3>
           <p className="author">by {recipe.author}</p>
           <p className="meta recipe-meta">

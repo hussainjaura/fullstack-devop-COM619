@@ -611,6 +611,19 @@ html {
   margin: 0;
 }
 
+/* small label on private recipes, same green as the owner bar: */
+.private-pill {
+  align-self: flex-start;
+  display: inline-block;
+  margin-bottom: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--basil-50);
+  color: var(--basil);
+  font-size: 0.75rem;
+  font-weight: bold;
+}
+
 .author {
   font-size: 0.9rem;
   color: var(--muted);
