@@ -69,8 +69,8 @@ function RecipeDetail() {
   const { user, loading: authLoading } = useAuth()
   const { data, loading, error } = useApi(`/recipes/${encodeURIComponent(id)}`)
   // kept here so the "3 comments" pill at the top changes when a comment is posted;
-  // starts at 0 and the comments section sends the real number once it loads:
-  const [commentCount, setCommentCount] = useState(0)
+  // starts as null so it doesnt say 0 comments while they load, the comments section sends the real number:
+  const [commentCount, setCommentCount] = useState(null)
   // delete asks are you sure inside the bar instead of a browser popup:
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -172,7 +172,7 @@ function RecipeDetail() {
           <div className="detail-actions">
             <LikeButton recipe={recipe} />
             {!authLoading && (user ? <FavoriteButton key={`${user.id}-${recipe.id}`} id={recipe.id} /> : <Link className="btn" to="/login" state={{ from: `/recipes/${recipe.id}` }}>Log in to save this recipe</Link>)}
-            <a href="#comments" className="btn btn-outline pill">{commentCount} {commentCount === 1 ? 'comment' : 'comments'}</a>
+            <a href="#comments" className="btn btn-outline pill">{commentCount === null ? 'Comments' : `${commentCount} ${commentCount === 1 ? 'comment' : 'comments'}`}</a>
           </div>
         </div>
       </div>

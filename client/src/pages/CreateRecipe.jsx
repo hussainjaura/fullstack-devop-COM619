@@ -173,7 +173,8 @@ function CreateRecipe() {
         <div className="create-header">
           <h1>Make your own recipe</h1>
           <div className="create-actions">
-            <button type="button" className="btn btn-outline" onClick={() => navigate(-1)}>Cancel</button>
+            {/* if you opened this page straight from a link there is nothing to go back to so cancel goes home: */}
+            <button type="button" className="btn btn-outline" onClick={() => (window.history.state?.idx ? navigate(-1) : navigate('/'))}>Cancel</button>
             <button type="submit" className="btn" disabled = {busy}>
               {busy ? 'Saving...' : 'Save recipe'}
               </button>
@@ -189,10 +190,11 @@ function CreateRecipe() {
               <h2>Basics</h2>
               <div className="field-grid">
                 <label className="full">Title
-                  <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} />
+                  {/* same limits as the api so you cant type more than it will save: */}
+                  <input type="text" maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} />
                 </label>
                 <label className="full">Short description
-                  <textarea rows="2" value={description} onChange={(e) => setDescription(e.target.value)} />
+                  <textarea rows="2" maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
                 </label>
                 <label>Prep time (mins)
                   <input type="number" min="0" max="10080" step="1" value={prepMinutes} onChange={e => setPrepMinutes(e.target.value)}/>

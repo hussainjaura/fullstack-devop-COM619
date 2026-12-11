@@ -82,9 +82,11 @@ export async function listRecipes(url: string, scope?: { authorId?: string; save
    */
   function add(sql: string, value: unknown) {
     values.push(value);
-    where.push(sql.replace("?", `$${values.length}`));
+    // replaceAll so one value can be used twice, the search needs it for the title check too:
+    where.push(sql.replaceAll("?", `$${values.length}`));
   }
-  if (params.q) add("r.search_document @@ plainto_tsquery('english', ?)", params.q);
+  // full text search only matches whole words so typing "chick" found nothing, the title check catches half typed words:
+  if (params.q) add("(r.search_document @@ plainto_tsquery('english', ?) OR r.title ILIKE '%' || ? || '%')", params.q);
   if (params.tag) add("r.tags @> ARRAY[?]::text[]", params.tag);
   if (params.difficulty) add("r.difficulty = ?", params.difficulty);
   if (params.maxTime !== undefined) add("r.prep_minutes + r.cook_minutes <= ?", params.maxTime);

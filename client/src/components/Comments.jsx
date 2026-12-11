@@ -102,7 +102,8 @@ function Comments({ recipeId, onCountChange }) {
 
   return (
     <section className="comments" id="comments">
-      <h2>Comments ({comments.length})</h2>
+      {/* no number until they have loaded, it said (0) for a second on every recipe before: */}
+      <h2>Comments{!loading && ` (${comments.length})`}</h2>
 
       {user ? (
         <form className="comment-form" onSubmit={handleSubmit}>

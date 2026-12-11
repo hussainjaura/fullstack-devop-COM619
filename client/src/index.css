@@ -2108,7 +2108,10 @@ main.container:has(.auth-page) {
   .recipe-card:hover .recipe-image img {
     transform: none;
   }
+}
 
+/* the bottom bar was stuck inside the reduced motion block so phones never saw it, it goes here now: */
+@media (max-width: 600px) {
   /* the bar sits fixed at the bottom so the page gets extra space underneath it; */
   body {
     padding-bottom: 64px;
