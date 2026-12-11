@@ -42,7 +42,7 @@ function App() {
             {/* kept the repo link from my old footer; */}
             <a href="https://github.com/hussainjaura/fullstack-devop-COM619" target="_blank" rel="noreferrer">Source on GitHub</a>
           </nav>
-          <span className="footer-licence">Licensed under Apache 2.0</span>
+          <span className="footer-licence">Licensed under Apache 2.0 · deployed with CI/CD</span>
         </div>
       </footer>
       {/* shows the bottom bar on phones like figma; */}
