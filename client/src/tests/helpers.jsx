@@ -30,7 +30,8 @@ export function mockApi(routes = {}, user = null) {
     if (path === '/api/auth/me') return response(user ? { data: user } : { error: { message: 'Please log in.' } }, user ? 200 : 401)
     const handler = routes[`${method} ${path}`]
     // recipe pages load comments too so tests that dont care about them get an empty list:
-    if (!handler && method === 'GET' && /^\/api\/recipes\/[^/]+\/comments$/.test(path)) return response({ data: [] })
+    // comments come in pages now so the empty list needs the pagination bit as well:
+    if (!handler && method === 'GET' && /^\/api\/recipes\/[^/]+\/comments$/.test(path)) return response({ data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } })
     if (!handler) throw new Error(`Unexpected request: ${method} ${path}`)
     return typeof handler === 'function' ? handler(options) : response(handler)
   })
