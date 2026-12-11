@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../lib/api.js'
 import { getPreferences } from '../data/preferences.js'
 import { useAuth } from '../lib/auth.js'
@@ -35,8 +35,11 @@ async function photoToDataUrl(file) {
 
 // page for making your own recipe:
 // the author is the logged in user's name now, guests still show as "You":
+// /recipes/:id/edit uses this same page, it just fills the form in first and saves with PATCH:
 function CreateRecipe() {
   const navigate = useNavigate()
+  const { id } = useParams()
+  const editing = Boolean(id)
   const { user, loading, error: authError } = useAuth()
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -55,17 +58,64 @@ function CreateRecipe() {
   // starts on whatever is picked in the profile preferences:
   const [visibility, setVisibility] = useState(() => (getPreferences().privateByDefault ? 'private' : 'public'))
   const [error, setError] = useState('')
+  // tags the form doesnt have a box for, kept so editing doesnt wipe them:
+  const [otherTags, setOtherTags] = useState([])
+  // null while it loads the recipe, then 'ok' or 'not-yours':
+  const [editState, setEditState] = useState(null)
+
+  // when editing, grab the recipe and put everything back into the form:
+  // uses the user id not the whole user so it doesnt reload and wipe your changes:
+  const userId = user?.id
+  useEffect(() => {
+    if (!editing || !userId) return
+    let cancelled = false
+    api(`/recipes/${encodeURIComponent(id)}`).then(({ data: recipe }) => {
+      if (cancelled) return
+      if (recipe.authorDetails?.id !== userId) return setEditState('not-yours')
+      const tags = recipe.tags || []
+      setTitle(recipe.title)
+      setDescription(recipe.description || '')
+      setPrepMinutes(String(recipe.prepMinutes))
+      setCookMinutes(String(recipe.cookMinutes))
+      setServes(String(recipe.servings))
+      setDifficulty(recipe.difficulty)
+      setCategory(categories.find(c => tags.includes(c.toLowerCase())) || 'Dinner')
+      setVegetarian(tags.includes('vegetarian'))
+      setVisibility(tags.includes('private') ? 'private' : 'public')
+      setOtherTags(tags.filter(tag => !['vegetarian', 'private', ...categories.map(c => c.toLowerCase())].includes(tag)))
+      // the old cover has no file, its just the saved url so it gets sent back as it is:
+      setPhotos(recipe.imageUrl ? [{ name: 'Current photo', url: recipe.imageUrl }] : [])
+      setIngredients(recipe.ingredients.map(item => ({ ...newIngredient(), qty: item.quantity, unit: item.unit || '', name: item.name })))
+      setSteps(recipe.instructions.map(text => ({ ...newStep(), text })))
+      setEditState('ok')
+    }).catch(failure => {
+      // a 404 is what the api gives for someone elses private recipe too:
+      if (!cancelled) setEditState(failure.status === 404 ? 'not-yours' : failure.message)
+    })
+    return () => { cancelled = true }
+  }, [editing, id, userId])
 
   if (loading) return <p role="status">Checking your session…</p>
   if (authError) return <p role="alert">{authError}</p>
   // guests get a proper card now instead of the plain red 401 line, login brings them back here:
   if (!user) return (
     <section className="card guest-card">
-      <h1>Got a recipe to share?</h1>
-      <p>Log in or make a free account to post your own recipes to Solent Spoon.</p>
+      <h1>{editing ? 'Log in to edit your recipe' : 'Got a recipe to share?'}</h1>
+      <p>{editing ? 'You need to be logged in as the person who posted it.' : 'Log in or make a free account to post your own recipes to Solent Spoon.'}</p>
       <div className="guest-actions">
-        <Link className="btn btn-primary" to="/login" state={{ from: '/recipes/new' }}>Log in</Link>
-        <Link className="btn btn-outline" to="/signup" state={{ from: '/recipes/new' }}>Sign up</Link>
+        <Link className="btn btn-primary" to="/login" state={{ from: editing ? `/recipes/${id}/edit` : '/recipes/new' }}>Log in</Link>
+        <Link className="btn btn-outline" to="/signup" state={{ from: editing ? `/recipes/${id}/edit` : '/recipes/new' }}>Sign up</Link>
+      </div>
+    </section>
+  )
+  if (editing && !editState) return <p role="status">Loading recipe…</p>
+  // same card style as the guest one if its not your recipe:
+  if (editing && editState !== 'ok') return (
+    <section className="card guest-card">
+      <h1>{editState === 'not-yours' ? "You can't edit this recipe" : 'Something went wrong'}</h1>
+      <p>{editState === 'not-yours' ? 'Only the person who posted a recipe can edit it.' : editState}</p>
+      <div className="guest-actions">
+        <Link className="btn btn-primary" to="/">Back to recipes</Link>
       </div>
     </section>
   )
@@ -133,9 +183,10 @@ function CreateRecipe() {
 
     try {
       // shrink the cover photo before sending, no photo just leaves imageUrl out:
-      const imageUrl = photos.length ? await photoToDataUrl(photos[0].file) : null
-      const result = await api('/recipes', {
-        method: 'POST',
+      // an old photo from editing has no file so it keeps its url:
+      const imageUrl = photos.length ? (photos[0].file ? await photoToDataUrl(photos[0].file) : photos[0].url) : null
+      const result = await api(editing ? `/recipes/${id}` : '/recipes', {
+        method: editing ? 'PATCH' : 'POST',
         body: {
           title: title.trim(),
           description: description.trim(),
@@ -145,14 +196,15 @@ function CreateRecipe() {
           difficulty: difficulty.toLowerCase(),
           // vegetarian is a tick box not a category since a curry can be vegetarian as well:
           // private ones get a private tag as well and the api hides those from everyone else:
-          tags: [category.toLowerCase(), ...(vegetarian ? ['vegetarian'] : []), ...(visibility === 'private' ? ['private'] : [])],
+          tags: [category.toLowerCase(), ...otherTags, ...(vegetarian ? ['vegetarian'] : []), ...(visibility === 'private' ? ['private'] : [])],
           ingredients: filledIngredients.map(row => ({
             name: row.name.trim(),
             quantity: row.qty.trim(),
             unit: row.unit,
           })),
           instructions: filledSteps.map(row => row.text.trim()),
-          ...(imageUrl && { imageUrl }),
+          // editing sends null when the photo got removed so the old one actually goes:
+          ...((imageUrl || editing) && { imageUrl }),
         },
       })
   
@@ -171,12 +223,12 @@ function CreateRecipe() {
       <form onSubmit={handleSubmit} noValidate>
         {/* page title with the cancel and save buttons: */}
         <div className="create-header">
-          <h1>Make your own recipe</h1>
+          <h1>{editing ? 'Edit recipe' : 'Make your own recipe'}</h1>
           <div className="create-actions">
             {/* if you opened this page straight from a link there is nothing to go back to so cancel goes home: */}
             <button type="button" className="btn btn-outline" onClick={() => (window.history.state?.idx ? navigate(-1) : navigate('/'))}>Cancel</button>
             <button type="submit" className="btn" disabled = {busy}>
-              {busy ? 'Saving...' : 'Save recipe'}
+              {busy ? 'Saving...' : editing ? 'Save changes' : 'Save recipe'}
               </button>
           </div>
         </div>

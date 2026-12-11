@@ -127,10 +127,17 @@ function RecipeDetail() {
                 <button type="button" className="owner-btn danger solid" disabled={deleting} onClick={handleDelete}>{deleting ? 'Deleting…' : 'Yes, delete'}</button>
               </>
             ) : (
+              <>
+              {/* edit goes to the create page but filled in with this recipe: */}
+              <Link to={`/recipes/${recipe.id}/edit`} className="owner-btn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></svg>
+                Edit recipe
+              </Link>
               <button type="button" className="owner-btn danger" onClick={() => setConfirmDelete(true)}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>
                 Delete recipe
               </button>
+              </>
             )}
           </div>
         </div>

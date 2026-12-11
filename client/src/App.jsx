@@ -17,6 +17,8 @@ function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/recipes/new" element={<CreateRecipe />} />
+          {/* edit uses the create page too, the key makes it start fresh when you go between them: */}
+          <Route path="/recipes/:id/edit" element={<CreateRecipe key="edit" />} />
           <Route path="/recipes/:id" element={<RecipeDetail />} />
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
