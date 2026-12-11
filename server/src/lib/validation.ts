@@ -104,6 +104,35 @@ export function credentials(value: unknown, registration = false) {
   return { email, password: input.password, name };
 }
 
+// comments only have a body, anything else in the json is rejected:
+export function commentInput(value: unknown): string {
+  const input = object(value);
+  fields(input, ["body"]);
+  return text(input.body, "body", 1, 1000);
+}
+
+// edit profile form, every field is optional so you can just change one thing:
+export interface ProfileInput { name?: string; email?: string; bio?: string; currentPassword?: string }
+export function profileInput(value: unknown): ProfileInput {
+  const input = object(value);
+  fields(input, ["name", "email", "bio", "currentPassword"]);
+  const out: ProfileInput = {};
+  if (input.name !== undefined) out.name = text(input.name, "name", 1, 80);
+  if (input.email !== undefined) {
+    out.email = text(input.email, "email", 3, 254).toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(out.email)) invalid("Enter a valid email address.");
+  }
+  // bio can be empty, that just clears it:
+  if (input.bio !== undefined) out.bio = text(input.bio, "bio", 0, 500);
+  // password isnt trimmed same as login:
+  if (input.currentPassword !== undefined) {
+    if (typeof input.currentPassword !== "string" || input.currentPassword.length > 128) invalid("currentPassword must be a string.");
+    out.currentPassword = input.currentPassword;
+  }
+  if (!Object.keys(out).some(key => key !== "currentPassword")) invalid("Send at least one of name, email or bio.");
+  return out;
+}
+
 // Quantities remain strings to support fractions and cooking terms such as "to taste".
 export interface Ingredient { name: string; quantity: string; unit: string }
 export interface RecipeInput {
@@ -117,6 +146,7 @@ export interface RecipeInput {
   difficulty: "easy" | "medium" | "hard";
   tags: string[];
   imageUrl: string | null;
+  visibility: "public" | "private";
 }
 
 /**
@@ -144,7 +174,7 @@ export function recipeInput(value: unknown, partial?: false): RecipeInput;
  */
 export function recipeInput(value: unknown, partial = false): Partial<RecipeInput> {
   const input = object(value);
-  fields(input, ["title", "description", "ingredients", "instructions", "prepMinutes", "cookMinutes", "servings", "difficulty", "tags", "imageUrl"]);
+  fields(input, ["title", "description", "ingredients", "instructions", "prepMinutes", "cookMinutes", "servings", "difficulty", "tags", "imageUrl", "visibility"]);
   if (partial && Object.keys(input).length === 0) invalid("Provide at least one field to update.");
   const out: Partial<RecipeInput> = {};
   if (!partial || "title" in input) out.title = text(input.title, "title", 1, 160);
@@ -195,6 +225,18 @@ export function recipeInput(value: unknown, partial = false): Partial<RecipeInpu
       out.imageUrl = url;
     }
   }
+    // new recipes default to public; patches leave visibility alone unless supplied:
+    if (!partial || "visibility" in input) {
+      const visibility = input.visibility === undefined && !partial
+        ? "public"
+        : input.visibility;
+
+      if (visibility !== "public" && visibility !== "private") {
+        invalid("visibility must be public or private.");
+      }
+
+      out.visibility = visibility;
+    }
   return out;
 }
 

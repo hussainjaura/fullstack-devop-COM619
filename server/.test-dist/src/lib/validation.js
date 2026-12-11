@@ -4,6 +4,7 @@ exports.object = object;
 exports.uuid = uuid;
 exports.recipeId = recipeId;
 exports.credentials = credentials;
+exports.commentInput = commentInput;
 exports.recipeInput = recipeInput;
 exports.listParams = listParams;
 /**
@@ -112,6 +113,12 @@ function credentials(value, registration = false) {
     const name = registration ? text(input.username ?? input.name, "username", 1, 80) : undefined;
     return { email, password: input.password, name };
 }
+// comments only have a body, anything else in the json is rejected:
+function commentInput(value) {
+    const input = object(value);
+    fields(input, ["body"]);
+    return text(input.body, "body", 1, 1000);
+}
 /**
  * Shares recipe rules between creation and PATCH while preserving absent fields in patches.
  * @param value - Untrusted recipe object.
@@ -198,7 +205,7 @@ function recipeInput(value, partial = false) {
  */
 function listParams(url) {
     const params = new URL(url).searchParams;
-    const allowed = ["page", "limit", "q", "tag", "difficulty", "maxTime", "authorId"];
+    const allowed = ["page", "limit", "q", "tag", "difficulty", "maxTime", "authorId", "sort"];
     for (const key of params.keys()) {
         if (!allowed.includes(key) || params.getAll(key).length > 1)
             (0, errors_1.invalid)(`Unknown or repeated query parameter: ${key}.`);
@@ -219,6 +226,9 @@ function listParams(url) {
         return integer(value === null ? fallback : Number(value), key, min, max);
     }
     const difficulty = params.get("difficulty");
+    const sort = params.get("sort") ?? "newest";
+    if (sort !== "newest" && sort !== "quickest")
+        (0, errors_1.invalid)("Invalid sort order.");
     if (difficulty !== null && !["easy", "medium", "hard"].includes(difficulty))
         (0, errors_1.invalid)("Invalid difficulty filter.");
     return {
@@ -227,6 +237,7 @@ function listParams(url) {
         q: params.has("q") ? text(params.get("q"), "q", 1, 200) : undefined,
         tag: params.has("tag") ? text(params.get("tag"), "tag", 1, 40).toLowerCase() : undefined,
         difficulty,
+        sort,
         maxTime: params.has("maxTime") ? numberParam("maxTime", 0, 0, 20160) : undefined,
         authorId: params.has("authorId") ? uuid(params.get("authorId")) : undefined
     };

@@ -1,9 +1,15 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import LikeButton from '../components/LikeButton.jsx'
+import Comments from '../components/Comments.jsx'
+import { thumbColour } from '../data/thumbColours.js'
+import { getPreferences, formatTemperature } from '../data/preferences.js'
 import { useApi } from '../lib/useApi.js'
 import { useAuth } from '../lib/auth.js'
-import { api, isRecipeSaved } from '../lib/api.js'
+import { api, isRecipeSaved, forgetFavouriteIds } from '../lib/api.js'
+import DeleteRecipeDialog from '../components/DeleteRecipeDialog.jsx'
 
+// save button that talks to the favourites api, only logged in users get this one:
 function FavoriteButton({ id }) {
   const [saved, setSaved] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -22,31 +28,98 @@ function FavoriteButton({ id }) {
     try {
       await api(`/recipes/${id}/favorite`, { method: saved ? 'DELETE' : 'PUT' })
       setSaved(!saved)
+      // so the hearts on the home page cards are right when you go back:
+      forgetFavouriteIds()
     } catch (failure) { setError(failure.message) }
     finally { setBusy(false) }
   }
   return <div>
     {error && <p role="alert">{error}</p>}
-    <button className="btn" disabled={busy || saved === null} onClick={toggle}>{saved === null ? 'Checking saved recipes…' : saved ? 'Unsave recipe' : 'Save recipe'}</button>
+    <button className="btn" disabled={busy || saved === null} onClick={toggle}>{saved === null ? 'Checking favourites…' : saved ? 'Remove from favourites' : 'Add to favourites'}</button>
   </div>
 }
 
-import { thumbColour } from '../data/thumbColours.js'
-import { getPreferences, formatTemperature } from '../data/preferences.js'
+// scales the number at the start of an amount so "200 g" for 4 becomes "100 g" for 2;
+// rounds to one decimal place and leaves amounts like "½" alone because they have no plain number;
+function scaleAmount(amount, factor) {
+  return amount.replace(/^\d+(\.\d+)?/, (num) => String(Math.round(Number(num) * factor * 10) / 10))
+}
 
-export default function RecipeDetail() {
+// the recipe comes from the api now instead of the placeholder data:
+function RecipeDetail() {
   const { id } = useParams()
+  const navigate = useNavigate()
   const { user, loading: authLoading } = useAuth()
   const { data, loading, error } = useApi(`/recipes/${encodeURIComponent(id)}`)
+  // kept here so the "3 comments" pill at the top changes when a comment is posted;
+  // starts at 0 and the comments section sends the real number once it loads:
+  const [commentCount, setCommentCount] = useState(0)
+  // delete asks are you sure inside the bar instead of a browser popup:
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState(null)
+  // null means nobody has pressed the stepper yet so it uses what the recipe serves:
+  const [servings, setServings] = useState(null)
+
   if (loading) return <p role="status">Loading recipe…</p>
   if (error) return <p role="alert">{error.message}</p>
+
   const recipe = data.data
+  // the api sends a category for imported recipes and tags for the rest so use whichever is there:
   const label = recipe.recipeCategory || recipe.tags?.join(' · ')
   const { oven } = getPreferences()
+  // servings stepper on the ingredients card starts at what the recipe serves;
+  const startServings = recipe.servings || null
+  const shownServings = servings ?? startServings
+  // it's your recipe if the author id matches the logged in user:
+  const isMine = Boolean(user && recipe.authorDetails?.id === user.id)
+
+  // only runs after yes delete is pressed in the bar:
+  async function handleDelete() {
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await api(`/recipes/${recipe.id}`, { method: 'DELETE' })
+      navigate('/profile')
+    } catch (failure) {
+      setDeleteError(failure.message)
+      setDeleting(false)
+    }
+  }
 
   return (
     <section className="recipe-detail">
       <Link to="/" className="back-link">← Back to recipes</Link>
+
+      {isMine && (
+        <>
+          <div className="owner-bar">
+            <span className="owner-label">Your recipe</span>
+            <div className="owner-actions">
+              <button
+                type="button"
+                className="owner-btn danger"
+                onClick={() => {
+                  setDeleteError(null)
+                  setConfirmDelete(true)
+                }}
+              >
+                Delete recipe
+              </button>
+            </div>
+          </div>
+
+          {confirmDelete && (
+            <DeleteRecipeDialog
+              title={recipe.title}
+              busy={deleting}
+              error={deleteError}
+              onCancel={() => setConfirmDelete(false)}
+              onConfirm={handleDelete}
+            />
+          )}
+        </>
+      )}
 
       {/* photo on the left and the title and info on the right like in figma: */}
       <div className="detail-top">
@@ -60,7 +133,7 @@ export default function RecipeDetail() {
             <span className="avatar">{recipe.author.charAt(0)}</span>
             <span>by {recipe.author}</span>
           </div>
-          {/* only recipes made on the New recipe page have a description: */}
+          {/* only some recipes have a description: */}
           {recipe.description && <p>{recipe.description}</p>}
 
           {/* the three little boxes with time serves and difficulty: */}
@@ -78,9 +151,12 @@ export default function RecipeDetail() {
               <dd>{recipe.difficulty}</dd>
             </div>
           </dl>
-          {/* save button moved under the stat boxes like the figma Favourite button; */}
+          {/* like, save and comments pills in a row under the stat boxes like figma; */}
+          {/* guests get a log in link instead of the save button: */}
           <div className="detail-actions">
-             {!authLoading && (user ? <FavoriteButton key={`${user.id}-${recipe.id}`} id={recipe.id} /> : <Link className="btn" to="/login" state={{ from: `/recipes/${recipe.id}` }}>Log in to save this recipe</Link>)}
+            <LikeButton recipe={recipe} />
+            {!authLoading && (user ? <FavoriteButton key={`${user.id}-${recipe.id}`} id={recipe.id} /> : <Link className="btn" to="/login" state={{ from: `/recipes/${recipe.id}` }}>Log in to save this recipe</Link>)}
+            <a href="#comments" className="btn btn-outline pill">{commentCount} {commentCount === 1 ? 'comment' : 'comments'}</a>
           </div>
         </div>
       </div>
@@ -89,15 +165,33 @@ export default function RecipeDetail() {
       <div className="detail-columns">
         {/* ingredients sit in a white card now; */}
         <div className="card ingredients-card">
-          <h2>Ingredients</h2>
+          {/* heading on the left and the servings stepper on the right like figma; */}
+          {/* recipes without a serves number can't be scaled so they don't get the stepper; */}
+          <div className="ingredients-header">
+            <h2>Ingredients</h2>
+            {startServings && (
+              <div className="servings-stepper">
+                <button
+                  type="button"
+                  aria-label="Fewer servings"
+                  disabled={shownServings <= 1}
+                  onClick={() => setServings(shownServings - 1)}
+                >
+                  −
+                </button>
+                <span aria-live="polite">{shownServings} {shownServings === 1 ? 'serving' : 'servings'}</span>
+                <button type="button" aria-label="More servings" onClick={() => setServings(shownServings + 1)}>+</button>
+              </div>
+            )}
+          </div>
           <ul>
+            {/* the api gives quantity, unit and name separately so the amount is just the first two joined: */}
             {recipe.ingredients.map((item, index) => {
               const amount = [item.quantity, item.unit].filter(Boolean).join(' ')
-              const name = item.name
               return (
                 <li key={index}>
-                  <strong>{amount}</strong>
-                  <span>{name}</span>
+                  <strong>{startServings ? scaleAmount(amount, shownServings / startServings) : amount}</strong>
+                  <span>{item.name}</span>
                 </li>
               )
             })}
@@ -116,6 +210,10 @@ export default function RecipeDetail() {
           </ol>
         </div>
       </div>
+
+      <Comments recipeId={recipe.id} onCountChange={setCommentCount} />
     </section>
   )
 }
+
+export default RecipeDetail
