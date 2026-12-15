@@ -5,7 +5,8 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { credentials, listParams, recipeId, recipeInput, uuid } from "../src/lib/validation";
+import { credentials, listParams, profileInput, recipeId, recipeInput, uuid } from "../src/lib/validation";
+import { imageType } from "../src/lib/profile";
 import { hashPassword, tokenHash, verifyPassword } from "../src/lib/password";
 import { assertSameOrigin, endpoint, MAX_BODY_BYTES, readJson } from "../src/lib/http";
 import { ApiError } from "../src/lib/errors";
@@ -150,7 +151,7 @@ test("optional authentication preserves viewer identity, ignores expired session
   const user = { id: "11111111-1111-4111-8111-111111111111", name: "Reader", email: "reader@example.com", createdAt: new Date() };
   const request = new Request("http://localhost/api/recipes", { headers: { Cookie: `recipe_session=${"a".repeat(64)}` } });
   const lookup = t.mock.method(pool, "query", async () => ({ rows: [user] }));
-  assert.deepEqual(await optionalUser(request), { ...user, username: "Reader" });
+  assert.deepEqual(await optionalUser(request), { ...user, username: "Reader", avatarUrl: null });
   lookup.mock.mockImplementation(async () => ({ rows: [] }));
   assert.equal(await optionalUser(request), null);
   const outage = new Error("Database unavailable");
@@ -208,6 +209,24 @@ test("credential validation covers missing fields, types, and length boundaries"
   assert.throws(() => credentials({ name: "n".repeat(81), email: "a@example.com", password: "x".repeat(12) }, true), ApiError);
   assert.throws(() => credentials({ name: "Ada", email: "a@example.com", password: "x".repeat(129) }, true), ApiError);
   assert.equal(credentials({ name: "n".repeat(80), email: "a@example.com", password: "x".repeat(128) }, true).name?.length, 80);
+});
+
+// profile form can send just one field, emails are lowercased and junk fields are rejected:
+test("profile validation trims fields and rejects empty or unknown updates", () => {
+  assert.deepEqual(profileInput({ name: " Hussain ", email: " ME@Example.com " }), { name: "Hussain", email: "me@example.com" });
+  assert.equal(profileInput({ bio: "" }).bio, "");
+  assert.throws(() => profileInput({}), ApiError);
+  assert.throws(() => profileInput({ currentPassword: "only-this" }), ApiError);
+  assert.throws(() => profileInput({ name: "Ada", role: "admin" }), ApiError);
+  assert.throws(() => profileInput({ bio: "b".repeat(501) }), ApiError);
+});
+
+// the picture type comes from the bytes so renaming a file to .png doesnt get it through:
+test("avatar uploads are recognised by their bytes", () => {
+  assert.equal(imageType(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), "image/png");
+  assert.equal(imageType(new Uint8Array([0xff, 0xd8, 0xff, 0xe0])), "image/jpeg");
+  assert.equal(imageType(new TextEncoder().encode("RIFF0000WEBPVP8 ")), "image/webp");
+  assert.equal(imageType(new TextEncoder().encode("<svg onload=alert(1)>")), null);
 });
 
 /** Verifies creation defaults and tag deduplication; returns void or throws an assertion. */

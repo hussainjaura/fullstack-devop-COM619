@@ -104,6 +104,35 @@ export function credentials(value: unknown, registration = false) {
   return { email, password: input.password, name };
 }
 
+// comments only have a body, anything else in the json is rejected:
+export function commentInput(value: unknown): string {
+  const input = object(value);
+  fields(input, ["body"]);
+  return text(input.body, "body", 1, 1000);
+}
+
+// edit profile form, every field is optional so you can just change one thing:
+export interface ProfileInput { name?: string; email?: string; bio?: string; currentPassword?: string }
+export function profileInput(value: unknown): ProfileInput {
+  const input = object(value);
+  fields(input, ["name", "email", "bio", "currentPassword"]);
+  const out: ProfileInput = {};
+  if (input.name !== undefined) out.name = text(input.name, "name", 1, 80);
+  if (input.email !== undefined) {
+    out.email = text(input.email, "email", 3, 254).toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(out.email)) invalid("Enter a valid email address.");
+  }
+  // bio can be empty, that just clears it:
+  if (input.bio !== undefined) out.bio = text(input.bio, "bio", 0, 500);
+  // password isnt trimmed same as login:
+  if (input.currentPassword !== undefined) {
+    if (typeof input.currentPassword !== "string" || input.currentPassword.length > 128) invalid("currentPassword must be a string.");
+    out.currentPassword = input.currentPassword;
+  }
+  if (!Object.keys(out).some(key => key !== "currentPassword")) invalid("Send at least one of name, email or bio.");
+  return out;
+}
+
 // Quantities remain strings to support fractions and cooking terms such as "to taste".
 export interface Ingredient { name: string; quantity: string; unit: string }
 export interface RecipeInput {

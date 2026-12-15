@@ -8,6 +8,7 @@ import { query, transaction } from "./db";
 import { ApiError } from "./errors";
 import { hashPassword, tokenHash, verifyPassword } from "./password";
 import { credentials } from "./validation";
+import { avatarUrl } from "./profile";
 
 const COOKIE = "recipe_session";
 const SESSION_SECONDS = 7 * 24 * 60 * 60;
@@ -45,12 +46,14 @@ export function withSession(response: Response, token: string): Response {
   return response;
 }
 
-type AccountRow = { id: string; name: string; email: string; createdAt: Date };
-export interface User extends AccountRow { username: string }
+type AccountRow = { id: string; name: string; email: string; createdAt: Date; avatarUpdatedAt?: Date | null };
+export interface User extends Omit<AccountRow, "avatarUpdatedAt"> { username: string; avatarUrl: string | null }
 
 /** @param user - Stored account fields. @returns A copy with the client username alias; no writes. */
 function accountUser(user: AccountRow): User {
-  return { ...user, username: user.name };
+  // the header and comments need the picture so it comes back with the user now:
+  const { avatarUpdatedAt, ...rest } = user;
+  return { ...rest, username: user.name, avatarUrl: avatarUrl(user.id, avatarUpdatedAt) };
 }
 
 /**
@@ -62,7 +65,7 @@ function accountUser(user: AccountRow): User {
 export async function requireUser(request: Request): Promise<User> {
   const token = sessionToken(request);
   if (!token) throw new ApiError(401, "UNAUTHORIZED", "Sign in to continue.");
-  const result = await query<AccountRow>(`SELECT u.id, u.name, u.email, u.created_at AS "createdAt"
+  const result = await query<AccountRow>(`SELECT u.id, u.name, u.email, u.created_at AS "createdAt", u.avatar_updated_at AS "avatarUpdatedAt"
     FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = $1 AND s.expires_at > now()`, [tokenHash(token)]);
   if (!result.rows[0]) throw new ApiError(401, "UNAUTHORIZED", "Session expired. Sign in again.");
@@ -171,7 +174,7 @@ export async function register(value: unknown, request: Request) {
 export async function login(value: unknown, request: Request) {
   const input = credentials(value);
   await throttle(input.email, "login", request);
-  const result = await query<AccountRow & { password_hash: string }>(`SELECT id, name, email, created_at AS "createdAt", password_hash FROM users WHERE email = $1`, [input.email]);
+  const result = await query<AccountRow & { password_hash: string }>(`SELECT id, name, email, created_at AS "createdAt", avatar_updated_at AS "avatarUpdatedAt", password_hash FROM users WHERE email = $1`, [input.email]);
   const found = result.rows[0];
   const valid = await verifyPassword(input.password, found?.password_hash ?? DUMMY_HASH);
   if (!found || !valid) throw new ApiError(401, "INVALID_CREDENTIALS", "Email or password is incorrect.");

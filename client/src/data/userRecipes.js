@@ -20,6 +20,12 @@ export function saveUserRecipe(recipe) {
   return newRecipe
 }
 
+// only recipes made on this browser can be deleted, the placeholder ones stay;
+export function deleteUserRecipe(id) {
+  const saved = getUserRecipes().filter((r) => r.id !== id)
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(saved))
+}
+
 // newest user recipes first, then the placeholder ones:
 export function getAllRecipes() {
   return [...getUserRecipes(), ...recipes]

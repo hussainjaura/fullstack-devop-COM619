@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.withSession = withSession;
 exports.requireUser = requireUser;
+exports.optionalUser = optionalUser;
 exports.register = register;
 exports.login = login;
 exports.logout = logout;
@@ -47,7 +48,7 @@ function withSession(response, token) {
     response.headers.set("Set-Cookie", sessionCookie(token, SESSION_SECONDS));
     return response;
 }
-/** Adds the client-facing alias without changing the persisted account schema. */
+/** @param user - Stored account fields. @returns A copy with the client username alias; no writes. */
 function accountUser(user) {
     return { ...user, username: user.name };
 }
@@ -69,11 +70,26 @@ async function requireUser(request) {
     return accountUser(result.rows[0]);
 }
 /**
+ * Allows anonymous public reads while preserving unexpected database failures.
+ * @param request - Incoming request with an optional session cookie.
+ * @returns The account or null for missing/expired sessions; reads session storage only.
+ */
+async function optionalUser(request) {
+    try {
+        return await requireUser(request);
+    }
+    catch (error) {
+        if (error instanceof errors_1.ApiError && error.status === 401)
+            return null;
+        throw error;
+    }
+}
+/**
  * Uses an atomic upsert so concurrent app instances share each 15-minute attempt window.
- * @param email - Normalized email identifying the account bucket.
- * @param action - Separate login or registration bucket.
+ * @param key - Fingerprinted account or IP bucket identifier.
+ * @param maximum - Maximum accepted attempts within the window.
  * @returns Resolves without a value after recording an attempt, including successful attempts.
- * @throws {ApiError} 429 after ten attempts; database failures propagate.
+ * @throws {ApiError} 429 above the bucket limit; database failures propagate.
  */
 async function incrementLimit(key, maximum) {
     const result = await (0, db_1.query)(`
@@ -90,6 +106,10 @@ async function incrementLimit(key, maximum) {
 /**
  * Applies the email bucket and a shared IP bucket to slow credential attacks across many emails.
  * The ingress proxy must overwrite X-Forwarded-For; otherwise clients can spoof their IP bucket.
+ * @param email - Normalized account email.
+ * @param action - Login or registration bucket name.
+ * @param request - Incoming request carrying proxy-provided client IP headers.
+ * @returns Resolves after incrementing both buckets; throws on limits or configuration failures.
  */
 async function throttle(email, action, request) {
     const secret = process.env.RATE_LIMIT_SECRET;
@@ -107,6 +127,7 @@ async function throttle(email, action, request) {
 /**
  * Creates an account and its first session atomically to avoid half-completed registrations.
  * @param value - Untrusted registration body.
+ * @param request - Incoming request supplying the client IP for throttling.
  * @returns Safe account fields and a raw token for the route's cookie; persists account/session rows.
  * @throws {ApiError} Invalid input, throttling, or duplicate email; crypto/database failures propagate.
  */
@@ -130,15 +151,18 @@ async function register(value, request) {
         return { user: accountUser(user), token };
     }
     catch (error) {
-        // FIXME: Match the constraint name too; 23505 also covers rare UUID/token collisions.
-        if (error.code === "23505")
+        // Other unique constraints indicate internal failures, not an email the user can correct.
+        const conflict = error;
+        if (conflict?.code === "23505" && conflict.constraint === "users_email_key") {
             throw new errors_1.ApiError(409, "EMAIL_IN_USE", "An account with that email already exists.");
+        }
         throw error;
     }
 }
 /**
  * Uses generic credential failures and creates a new independently revocable session.
  * @param value - Untrusted email/password body.
+ * @param request - Incoming request supplying the client IP for throttling.
  * @returns Safe account fields and a raw cookie token; records the attempt and session.
  * @throws {ApiError} Invalid input, bad credentials, or throttling; crypto/database failures propagate.
  */

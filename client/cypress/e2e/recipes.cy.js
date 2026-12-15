@@ -55,12 +55,12 @@ describe('Recipes', () => {
     cy.loginThroughForm(account)
     cy.location('pathname').should('eq', `/recipes/${recipe.id}`)
 
-    cy.contains('button', /^Save recipe$/).click()
-    cy.contains('button', 'Unsave recipe').should('be.visible')
+    cy.contains('button', /^Add to favourites$/).click()
+    cy.contains('button', 'Remove from favourites').should('be.visible')
 
     // Saved state is stored on the server, so it survives a reload.
     cy.reload()
-    cy.contains('button', 'Unsave recipe').should('be.visible')
+    cy.contains('button', 'Remove from favourites').should('be.visible')
 
     // It appears under both lists on the profile page.
     cy.get('header a[aria-label="My profile"]').click()
@@ -69,8 +69,8 @@ describe('Recipes', () => {
 
     // Unsaving removes it from the saved list.
     cy.visit(`/recipes/${recipe.id}`)
-    cy.contains('button', 'Unsave recipe').click()
-    cy.contains('button', /^Save recipe$/).should('be.visible')
+    cy.contains('button', 'Remove from favourites').click()
+    cy.contains('button', /^Add to favourites$/).should('be.visible')
     cy.get('header a[aria-label="My profile"]').click()
     cy.get('section[aria-labelledby="saved-heading"]').should('contain', 'No recipes yet.')
   })

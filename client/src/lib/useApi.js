@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api } from './api.js'
 
-export function useApi(path) {
+// bump version to fetch the same path again, the old data stays on screen till the new one comes back:
+export function useApi(path, version = 0) {
   const [state, setState] = useState({ path: null, data: null, error: null, loading: true })
   useEffect(() => {
     const controller = new AbortController()
@@ -10,7 +11,7 @@ export function useApi(path) {
       error => { if (!controller.signal.aborted) setState({ path, data: null, error, loading: false }) },
     )
     return () => controller.abort()
-  }, [path])
-  // Never show a previous URL's response while the new request is pending.
+  }, [path, version])
+  // Never shows a previous URL's response while the new request is pending:
   return state.path === path ? state : { data: null, error: null, loading: true }
 }

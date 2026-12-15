@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useApi } from '../lib/useApi.js'
 import { useAuth } from '../lib/auth.js'
+import { FAVOURITES_CHANGED } from '../lib/api.js'
 import RecipeCard from './RecipeCard.jsx'
 
 function RecipeListContent({
@@ -19,7 +20,16 @@ function RecipeListContent({
   if (maxTime !== undefined) params.set('maxTime', maxTime)
   if (sort !== 'newest') params.set('sort', sort)
 
-  const { data, loading, error } = useApi(`${endpoint}?${params}`)
+  // the favourites list only got fetched once before so it needed a reload so now it fetches again when a card changes:
+  const [version, setVersion] = useState(0)
+  useEffect(() => {
+    if (endpoint !== '/me/favorites') return
+    const refresh = () => setVersion(v => v + 1)
+    window.addEventListener(FAVOURITES_CHANGED, refresh)
+    return () => window.removeEventListener(FAVOURITES_CHANGED, refresh)
+  }, [endpoint])
+
+  const { data, loading, error } = useApi(`${endpoint}?${params}`, version)
 
   if (loading) return <p className="list-state" role="status">Loading recipes…</p>
   if (error) return <p className="list-state list-state-error" role="alert">{error.message}</p>

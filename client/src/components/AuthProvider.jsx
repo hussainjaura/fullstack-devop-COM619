@@ -29,5 +29,9 @@ export default function AuthProvider({ children }) {
     setUser(null)
     setError(null)
   }
-  return <AuthContext.Provider value={{ user, loading, error, authenticate, logout }}>{children}</AuthContext.Provider>
+  // the edit profile form calls this after saving so the new name shows everywhere straight away:
+  function updateUser(changes) {
+    setUser(current => (current ? { ...current, ...changes } : current))
+  }
+  return <AuthContext.Provider value={{ user, loading, error, authenticate, logout, updateUser }}>{children}</AuthContext.Provider>
 }
