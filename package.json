@@ -1,6 +1,7 @@
 {
   "name": "com619-app",
   "private": true,
+  "license": "Apache-2.0",
   "scripts": {
     "test": "npm --prefix server run test && npm --prefix client run test",
     "build": "npm --prefix server run build && npm --prefix client run build",
